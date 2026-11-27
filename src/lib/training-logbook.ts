@@ -1,6 +1,6 @@
 import { todayInBrasilia } from "./tz";
 
-export const LOGBOOK_CONFLICT = "student_id,exercise,week_number,set_index";
+export const LOGBOOK_CONFLICT = "student_id,exercise,week_number,set_index,block_key";
 
 export function currentTrainingWeek(startDate: string, today = todayInBrasilia()): number {
   const start = Date.parse(`${startDate}T00:00:00Z`);
@@ -34,5 +34,20 @@ export function weeklyLogPayload(studentId: string, entry: {
   block_label?: string | null; entry_date: string; order_index: number;
 }) {
   // Deliberately excludes id: no historical row can be re-keyed into another week.
-  return { student_id: studentId, ...entry };
+  // block_key is generated from block_label in the database (coalesce(block_label, '')).
+  return { student_id: studentId, ...entry, block_label: entry.block_label?.trim() || null };
+}
+
+/** Same-week rows of one block: Treino A and Treino C keep separate loads for the same exercise. */
+export function blockWeekEntries(rows: WeekLogRow[], week: number, blockLabel: string | null) {
+  const key = blockLabel ?? "";
+  return sameWeekEntries(rows, week).filter((row) => (row.block_label ?? "") === key);
+}
+
+/** Merges freshly saved rows into the cached history, replacing rows with the same conflict key. */
+export function mergeLogRows<T extends WeekLogRow>(rows: T[], saved: T[]): T[] {
+  const k = (r: WeekLogRow) => `${r.exercise}|${r.week_number}|${r.set_index}|${r.block_label ?? ""}`;
+  const keys = new Set(saved.map(k));
+  const ids = new Set(saved.map((r) => r.id));
+  return [...rows.filter((r) => !ids.has(r.id) && !(r.week_number != null && keys.has(k(r)))), ...saved];
 }

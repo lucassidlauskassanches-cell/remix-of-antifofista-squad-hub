@@ -6,7 +6,9 @@ import {
   getMyStructuredTrainingPlan,
   listGallery,
   getMyLogbook,
-  saveLogbookEntry,
+  saveLogbookSets,
+  saveTrainingPosition,
+  getTrainingPosition,
 } from "@/lib/squad.functions";
 import {
   Dialog,
@@ -19,7 +21,7 @@ import { Play, Check, Table2, LayoutList, Plus, Minus, Timer, Pause, RotateCcw, 
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { REST_TIMER_KEY, remainingRestSeconds, startRestTimer } from "@/lib/rest-timer";
-import { currentTrainingWeek, prescribedSetCount, sameWeekEntries, type WeekLogRow } from "@/lib/training-logbook";
+import { currentTrainingWeek, mergeLogRows, prescribedSetCount, sameWeekEntries, type WeekLogRow } from "@/lib/training-logbook";
 import {
   describeCell,
   type StructuredPlan,
@@ -134,24 +136,18 @@ function EstruturadoPage() {
   });
 
   const queryClient = useQueryClient();
-  const save = useServerFn(saveLogbookEntry);
+  const save = useServerFn(saveLogbookSets);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const saveMutation = useMutation({
     retry: 2,
     retryDelay: (attempt) => 400 * (attempt + 1),
-    mutationFn: async (v: Parameters<SaveCarga>[0]) => {
-      // Keep the draft until every prescribed set has been confirmed.
-      for (let i = 0; i < v.sets.length; i++) {
-        await save({ data: {
-          exercise: v.exercise, week_number: v.week_number, set_index: i + 1,
-          block_label: v.block_label, load: v.sets[i].load,
-          reps: v.sets[i].reps, entry_date: todayStr(), order_index: i,
-        } });
-      }
-    },
-    onSuccess: (_d, v) => {
+    // One upsert for all prescribed sets; the draft is kept until it succeeds.
+    mutationFn: (v: Parameters<SaveCarga>[0]) =>
+      save({ data: { exercise: v.exercise, week_number: v.week_number, block_label: v.block_label, sets: v.sets } }),
+    onSuccess: (res, v) => {
       clearDraft(`${v.week_number}:${v.block_label}:${normalize(v.exercise)}`);
-      queryClient.invalidateQueries({ queryKey: ["my-logbook"] });
+      queryClient.setQueryData(["my-logbook"], (prev: { rows: any[] } | undefined) =>
+        prev ? { rows: mergeLogRows(prev.rows, res.rows as any[]) } : prev);
       toast.success("Carga registrada");
       setActiveKey(null);
     },
@@ -187,19 +183,39 @@ function EstruturadoPage() {
   const [planilha, setPlanilha] = useState(false);
   const [restored, setRestored] = useState(false);
 
+  const fetchPosition = useServerFn(getTrainingPosition);
+  const savePosition = useServerFn(saveTrainingPosition);
+  const lastSaved = useRef<string | null>(null);
+
+  // localStorage is only a fast cache; the profile (server) wins so the week follows a phone change.
   useEffect(() => {
     const b = Number(localStorage.getItem("treino:blockIdx"));
     if (Number.isFinite(b) && b >= 0) setBlockIdx(b);
-    // Semana escolhida pelo aluno: restaura onde ele parou (padrão: Semana 1).
     const w = Number(localStorage.getItem("treino:weekIdx"));
     if (Number.isFinite(w) && w >= 0) setWeekIdx(w);
-    setRestored(true);
+    let alive = true;
+    fetchPosition()
+      .then((pos) => {
+        if (!alive) return;
+        if (pos.blockIdx != null) setBlockIdx(pos.blockIdx);
+        if (pos.weekIdx != null) setWeekIdx(pos.weekIdx);
+        if (pos.weekIdx != null && pos.blockIdx != null) lastSaved.current = `${pos.weekIdx}:${pos.blockIdx}`;
+      })
+      .catch(() => {})
+      .finally(() => alive && setRestored(true));
+    return () => { alive = false; };
   }, []);
 
   useEffect(() => {
     if (!restored) return;
     localStorage.setItem("treino:blockIdx", String(blockIdx));
     localStorage.setItem("treino:weekIdx", String(weekIdx));
+    const key = `${weekIdx}:${blockIdx}`;
+    if (lastSaved.current === key) return;
+    const t = setTimeout(() => {
+      savePosition({ data: { weekIdx, blockIdx } }).then(() => { lastSaved.current = key; }).catch(() => {});
+    }, 600);
+    return () => clearTimeout(t);
   }, [weekIdx, blockIdx, restored]);
 
   // Trocar bloco/semana fecha o exercício em edição pra não perder foco.

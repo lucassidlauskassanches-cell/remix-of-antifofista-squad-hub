@@ -31,19 +31,72 @@ export async function crmAssertStudent(ctx: Ctx, studentId: string) {
   return { isAdmin: false };
 }
 
-/** Busca todas as linhas paginando (PostgREST limita a 1000 por chamada). */
-export async function fetchAll(makeQuery: (from: number, to: number) => any) {
+/**
+ * Busca todas as linhas paginando (PostgREST limita a 1000 por chamada).
+ * Exige a ordem pela chave primária (estável entre páginas) e falha em vez de
+ * cortar em silêncio quando atinge o limite de páginas.
+ */
+export async function fetchAll(
+  primaryKey: string | string[],
+  build: () => any,
+  maxPages = 50,
+) {
+  const keys = Array.isArray(primaryKey) ? primaryKey : [primaryKey];
+  if (!keys.length || keys.some((k) => !k)) throw new Error("fetchAll exige a chave primária para ordenar.");
   const out: any[] = [];
   const size = 1000;
-  for (let page = 0; page < 20; page++) {
+  for (let page = 0; page < maxPages; page++) {
     const from = page * size;
-    const { data, error } = await makeQuery(from, from + size - 1);
+    let q = build();
+    for (const k of keys) q = q.order(k, { ascending: true });
+    const { data, error } = await q.range(from, from + size - 1);
     if (error) throw new Error(error.message);
     const rows = data ?? [];
     out.push(...rows);
-    if (rows.length < size) break;
+    if (rows.length < size) return out;
   }
-  return out;
+  throw new Error(`Consulta excedeu ${maxPages * size} linhas; resultado seria cortado.`);
+}
+
+/**
+ * Aderência de 7 dias: soma dos scores dividida pelos dias contáveis
+ * (7 − neutros − descanso). Dias sem registro contam como 0.
+ */
+export function adherence7(
+  logs: { log_date: string; daily_score: number | string | null; rest_day?: boolean | null }[],
+  neutralDates: string[],
+  since7: string,
+  today: string,
+): number | null {
+  const neutral = new Set(neutralDates.filter((d) => d >= since7 && d <= today));
+  const inWindow = logs.filter((l) => l.log_date >= since7 && l.log_date <= today);
+  const rest = new Set(inWindow.filter((l) => l.rest_day && !neutral.has(l.log_date)).map((l) => l.log_date));
+  const denom = 7 - neutral.size - rest.size;
+  if (denom <= 0) return null;
+  const sum = inWindow
+    .filter((l) => !neutral.has(l.log_date) && !rest.has(l.log_date))
+    .reduce((acc, l) => acc + (Number(l.daily_score ?? 0) || 0), 0);
+  return sum / denom;
+}
+
+/** Dia com registro real: água, treino, descanso ou alguma refeição marcada. */
+export function isRealActivity(l: {
+  water_ml?: number | null; trained?: boolean | null; rest_day?: boolean | null;
+  meal_checks?: { done: boolean | null }[] | null;
+}) {
+  return (l.water_ml ?? 0) > 0 || Boolean(l.trained) || Boolean(l.rest_day) ||
+    (l.meal_checks ?? []).some((m) => m.done);
+}
+
+export function groupBy<T>(rows: T[], key: (r: T) => string): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const r of rows) {
+    const k = key(r);
+    const list = m.get(k);
+    if (list) list.push(r);
+    else m.set(k, [r]);
+  }
+  return m;
 }
 
 /** Divide uma lista em blocos (evita URLs gigantes no filtro .in()). */
@@ -52,29 +105,6 @@ export function chunkIds(ids: string[], size = 80): string[][] {
   for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
   return out;
 }
-
-/** Igual a fetchAll, mas quebrando o filtro .in() em blocos de ids. */
-export async function fetchAllIn(
-  ids: string[],
-  makeQuery: (chunk: string[], from: number, to: number) => any,
-) {
-  const chunks = chunkIds(ids);
-  const out: any[] = [];
-  const concurrency = 3;
-
-  for (let i = 0; i < chunks.length; i += concurrency) {
-    const batch = chunks.slice(i, i + concurrency);
-    const rows = await Promise.all(
-      batch.map((chunk) =>
-        fetchAll((from, to) => makeQuery(chunk, from, to)),
-      ),
-    );
-    out.push(...rows.flat());
-  }
-
-  return out;
-}
-
 
 export function maxIso(a: string | null, b: string | null): string | null {
   if (!a) return b;

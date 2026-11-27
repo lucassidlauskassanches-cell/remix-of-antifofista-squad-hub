@@ -36,6 +36,20 @@
       "when": 1795750997939,
       "tag": "0004_restrict_ranking_and_protect_registration_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795785439967,
+      "tag": "0005_logbook_block_key_training_prefs_last_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795785517793,
+      "tag": "0006_latest_note_date_per_student",
+      "breakpoints": true
     }
   ]
 }

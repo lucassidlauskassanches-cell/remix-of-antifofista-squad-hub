@@ -377,28 +377,25 @@ export const getAdminOverview = createServerFn({ method: "GET" })
       : { data: [] as any[] };
 
     const { fetchAll } = await import("@/lib/crm-data");
-    const staffRoles = await fetchAll((from, to) =>
+    const staffRoles = await fetchAll("id", () =>
       context.supabase
         .from("user_roles")
         .select("user_id")
-        .in("role", ["treinador", "admin"])
-        .range(from, to),
+        .in("role", ["treinador", "admin"]),
     );
     const staffIds = Array.from(
       new Set((staffRoles ?? []).map((r: any) => r.user_id)),
     );
 
-    const students = await fetchAll((from, to) => {
+    const students = (await fetchAll("id", () => {
       let q = context.supabase
         .from("profiles")
-        .select("id,full_name,email,trainer_id,active")
-        .order("full_name")
-        .order("id");
+        .select("id,full_name,email,trainer_id,active");
       if (staffIds.length) {
         q = q.not("id", "in", `("${staffIds.join('","')}")`);
       }
-      return q.range(from, to);
-    });
+      return q;
+    })).sort((a: any, b: any) => String(a.full_name ?? "").localeCompare(String(b.full_name ?? "")));
 
     const grouped = (trainers ?? []).map((t: any) => ({
       trainer: t,
@@ -707,12 +704,7 @@ export const getStudentDetail = createServerFn({ method: "POST" })
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
-      context.supabase
-        .from("logbook_entries")
-        .select("*")
-        .eq("student_id", studentId)
-        .order("exercise", { ascending: true })
-        .order("entry_date", { ascending: true }),
+      fetchLogbookHistory(context.supabase, studentId),
     ]);
 
     const exercises = trainingPlan
@@ -1095,26 +1087,89 @@ export const deletePlanPdf = createServerFn({ method: "POST" })
 
 // ===== Logbook =====
 
+/** Full logbook history, paginated by a stable order so nothing is cut at 1000 rows. */
+async function fetchLogbookHistory(supabase: any, studentId: string) {
+  const pageSize = 1000;
+  const rows: any[] = [];
+  for (let page = 0; page < 50; page++) {
+    const { data, error } = await supabase
+      .from("logbook_entries")
+      .select("*")
+      .eq("student_id", studentId)
+      .order("exercise", { ascending: true })
+      .order("entry_date", { ascending: true })
+      .order("id", { ascending: true })
+      .range(page * pageSize, page * pageSize + pageSize - 1);
+    if (error) return { data: rows, error };
+    rows.push(...(data ?? []));
+    if (!data || data.length < pageSize) return { data: rows, error: null };
+  }
+  throw new Error("Histórico do logbook grande demais para carregar.");
+}
+
 export const getMyLogbook = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    // Histórico completo: pagina para não esbarrar no limite padrão da API
-    const pageSize = 1000;
-    const rows: any[] = [];
-    for (let page = 0; page < 50; page++) {
-      const { data, error } = await context.supabase
-        .from("logbook_entries")
-        .select("*")
-        .eq("student_id", context.userId)
-        .order("exercise", { ascending: true })
-        .order("entry_date", { ascending: true })
-        .order("id", { ascending: true })
-        .range(page * pageSize, page * pageSize + pageSize - 1);
-      if (error) throw new Error(error.message);
-      rows.push(...(data ?? []));
-      if (!data || data.length < pageSize) break;
+    const { data, error } = await fetchLogbookHistory(context.supabase, context.userId);
+    if (error) throw new Error(error.message);
+    return { rows: data };
+  });
+
+export const saveLogbookSets = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({
+      exercise: z.string().trim().min(1).max(200),
+      week_number: z.number().int().min(1).max(20),
+      block_label: z.string().trim().max(60).nullable(),
+      sets: z.array(z.object({
+        load: z.string().trim().max(200).default(""),
+        reps: z.string().trim().max(200).default(""),
+      })).min(1).max(50),
+    }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { data: training, error: planError } = await supabase
+      .from("structured_training_plans").select("plan")
+      .eq("student_id", userId).maybeSingle();
+    if (planError) throw new Error(planError.message);
+    const plan = training?.plan as { weeks?: string[] } | undefined;
+    if (!canEditTrainingWeek(data.week_number, plan?.weeks?.length ?? 0)) {
+      throw new Error("Semana inválida para este plano.");
     }
-    return { rows };
+    const entryDate = todayInBrasilia();
+    const payload = data.sets.map((set, i) => weeklyLogPayload(userId, {
+      exercise: data.exercise, load: set.load, reps: set.reps,
+      week_number: data.week_number, set_index: i + 1,
+      block_label: data.block_label, entry_date: entryDate, order_index: i,
+    }));
+    const { data: rows, error } = await supabase.from("logbook_entries")
+      .upsert(payload, { onConflict: LOGBOOK_CONFLICT }).select("*");
+    if (error) throw new Error(error.message);
+    return { rows: rows ?? [] };
+  });
+
+export const saveTrainingPosition = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({ weekIdx: z.number().int().min(0).max(50), blockIdx: z.number().int().min(0).max(50) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.from("profiles")
+      .update({ training_week_idx: data.weekIdx, training_block_idx: data.blockIdx })
+      .eq("id", context.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const getTrainingPosition = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase.from("profiles")
+      .select("training_week_idx,training_block_idx").eq("id", context.userId).maybeSingle();
+    if (error) throw new Error(error.message);
+    return { weekIdx: data?.training_week_idx ?? null, blockIdx: data?.training_block_idx ?? null };
   });
 
 

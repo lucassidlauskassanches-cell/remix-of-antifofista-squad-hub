@@ -266,6 +266,7 @@ export type Database = {
       }
       logbook_entries: {
         Row: {
+          block_key: string
           block_label: string | null
           created_at: string
           entry_date: string
@@ -280,6 +281,7 @@ export type Database = {
           week_number: number | null
         }
         Insert: {
+          block_key?: string
           block_label?: string | null
           created_at?: string
           entry_date?: string
@@ -294,6 +296,7 @@ export type Database = {
           week_number?: number | null
         }
         Update: {
+          block_key?: string
           block_label?: string | null
           created_at?: string
           entry_date?: string
@@ -502,6 +505,8 @@ export type Database = {
           last_banner_seen_at: string | null
           phone: string | null
           trainer_id: string | null
+          training_block_idx: number | null
+          training_week_idx: number | null
           water_ml_per_kg: number
         }
         Insert: {
@@ -517,6 +522,8 @@ export type Database = {
           last_banner_seen_at?: string | null
           phone?: string | null
           trainer_id?: string | null
+          training_block_idx?: number | null
+          training_week_idx?: number | null
           water_ml_per_kg?: number
         }
         Update: {
@@ -532,6 +539,8 @@ export type Database = {
           last_banner_seen_at?: string | null
           phone?: string | null
           trainer_id?: string | null
+          training_block_idx?: number | null
+          training_week_idx?: number | null
           water_ml_per_kg?: number
         }
         Relationships: [
@@ -990,6 +999,20 @@ export type Database = {
       add_registro_water: {
         Args: { p_delta: number; p_log_id: string }
         Returns: undefined
+      }
+      get_last_real_activity: {
+        Args: { _student_ids: string[] }
+        Returns: {
+          last_date: string
+          student_id: string
+        }[]
+      }
+      get_latest_note_dates: {
+        Args: never
+        Returns: {
+          last_date: string
+          student_id: string
+        }[]
       }
       get_leaderboard: {
         Args: { _caller: string; _period: string }
