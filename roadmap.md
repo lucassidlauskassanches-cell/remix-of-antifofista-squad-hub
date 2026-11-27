@@ -7,6 +7,6 @@
 - [x] Executar testes e verificar os fluxos autenticados.
 - [x] Exibir total acumulado de dias com meta, separado da sequência, também ao consultar dias anteriores.
 - [x] Validar contagem preservada com testes e tela autenticada.
-- [ ] Restringir RPCs de ranking ao serviço autenticado do app.
-- [ ] Proteger score, sequência e meta sem interromper registros e anamnese.
-- [ ] Restringir alteração de login ao admin e testar permissões e fluxos.
+- [x] Restringir RPCs de ranking ao serviço autenticado do app.
+- [x] Proteger score, sequência e meta sem interromper registros e anamnese.
+- [x] Restringir alteração de login ao admin e testar permissões e fluxos.
