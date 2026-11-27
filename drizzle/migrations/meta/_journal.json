@@ -57,6 +57,13 @@
       "when": 1795785965412,
       "tag": "0007_faster_ranking_and_registro_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795786367586,
+      "tag": "0008_restrict_gallery_to_members",
+      "breakpoints": true
     }
   ]
 }
