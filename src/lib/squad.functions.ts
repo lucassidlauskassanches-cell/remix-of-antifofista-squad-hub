@@ -1135,14 +1135,8 @@ export const saveLogbookEntry = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => logbookEntryInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const entryDate =
-      data.entry_date ||
-      new Intl.DateTimeFormat("en-CA", {
-        timeZone: "America/Sao_Paulo",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(new Date());
+    // The server's Brasília date wins: a screen left open overnight must not log into yesterday.
+    const entryDate = todayInBrasilia();
     if (data.week_number != null || data.set_index != null) {
       if (data.week_number == null || data.set_index == null) {
         throw new Error("Informe a semana e a série.");

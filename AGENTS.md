@@ -7,4 +7,5 @@
 - Rest countdowns persist absolute deadlines and recalculate on visibility changes, so throttled timers cannot lose elapsed time.
 - Ranking RPCs are service-role-only and receive the verified JWT user ID, preventing caller impersonation through the Data API.
 - Daily-log creation, calculated scores and streak writes use dynamically loaded admin clients after JWT ownership validation; ordinary reads and editable daily fields remain under RLS.
-- Protected profile fields are written through authorized server functions; only admins may change existing account login emails, preventing trainer account takeover.
+- Protected profile fields are written through authorized server functions; only admins may change existing account login emails, preventing trainer account takeover.- Reading a registration day never writes daily logs or meal checks; rows are created by the first real action, and meals are addressed by prescribed meal name, so opening the app does not fake activity.
+- Water goals come only from the shared waterGoalMl helper in registro-rules, so app, trainer views and push crons agree.

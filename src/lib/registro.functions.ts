@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { calcScore, calculateStreak, canEditRegistroDate, prescribedMealNames, validRegistroDate, addRegistroDays, STREAK_THRESHOLD } from "@/lib/registro-rules";
+import { calcScore, calculateStreak, canEditRegistroDate, prescribedMealNames, validRegistroDate, addRegistroDays, neutralRangeError, waterGoalMl, DEFAULT_WATER_ML_PER_KG, STREAK_THRESHOLD } from "@/lib/registro-rules";
 export { STREAK_THRESHOLD } from "@/lib/registro-rules";
 import { assertCanManageStudent } from "@/lib/squad.functions";
 
@@ -108,14 +108,12 @@ async function recomputeScore(
   assertEditableDate(log.log_date);
   const names = prescribedMealNames(dietResult.data?.data);
 
-  // Water goal is anchored to the anamnese weight (initial_weight_kg) so that
+  // Water goal: anamnese weight first, latest logged weight only as fallback (waterGoalMl), so
   // logging a new daily weight does NOT shift the goal and therefore does not
   // affect the daily score / patente %.
   const weightKg =
     Number(latestWeight?.weight_kg ?? profile?.initial_weight_kg ?? 0) || 0;
-  const goalWeightKg = Number(profile?.initial_weight_kg ?? 0) || 0;
-  const coef = Number(profile?.water_ml_per_kg ?? 50) || 50;
-  const goal = Math.round(goalWeightKg * coef);
+  const goal = waterGoalMl(profile?.initial_weight_kg, latestWeight?.weight_kg, profile?.water_ml_per_kg);
   const ratings = (meals ?? [])
     .filter((m: any) => m.done && names.includes(m.meal_name))
     .map((m: any) => Number(m.rating) || 0);
@@ -171,7 +169,8 @@ async function reconcileStreak(
   }
   const neutral = await readNeutralDays(supabase, studentId);
   const { data: prevStreak, error: prevError } = await supabase.from("streaks")
-    .select("last_milestone,longest_streak").eq("student_id", studentId).maybeSingle();
+    .select("current_streak,longest_streak,last_completed_date,shields,shield_progress,total_completed_days,last_milestone")
+    .eq("student_id", studentId).maybeSingle();
   if (prevError) throw new Error(prevError.message);
   const prevMilestone = prevStreak?.last_milestone ?? 0;
   const calculated = calculateStreak(logs, neutral.map(d => d.log_date), todaySP());
@@ -208,22 +207,27 @@ async function reconcileStreak(
     shield_consumed_today: false,
   };
 
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { error: streakError } = await supabaseAdmin.from("streaks").upsert(
-    {
-      student_id: studentId,
-      current_streak: current,
-      longest_streak: longest,
-      last_completed_date: lastCompleted,
-      shields,
-      shield_progress: shieldProgress,
-      total_completed_days: total,
-      last_milestone: nextLastMilestone,
-    },
-    { onConflict: "student_id" },
-  );
-
-  if (streakError) throw new Error(streakError.message);
+  const row = {
+    current_streak: current,
+    longest_streak: longest,
+    last_completed_date: lastCompleted,
+    shields,
+    shield_progress: shieldProgress,
+    total_completed_days: total,
+    last_milestone: nextLastMilestone,
+  };
+  // Reads must not create activity: write only when the stored streak actually changed.
+  const unchanged = prevStreak
+    ? (Object.keys(row) as (keyof typeof row)[]).every((k) => (prevStreak as any)[k] === row[k])
+    : logs.length === 0 && current === 0 && total === 0;
+  if (!unchanged) {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: streakError } = await supabaseAdmin.from("streaks").upsert(
+      { student_id: studentId, ...row },
+      { onConflict: "student_id" },
+    );
+    if (streakError) throw new Error(streakError.message);
+  }
   return state;
 }
 
@@ -303,64 +307,34 @@ async function readRegistroDay(supabase: any, studentId: string, logDate: string
 
     const weightKg =
       Number(latestWeight?.weight_kg ?? profile?.initial_weight_kg ?? 0) || 0;
-    const goalWeightKg = Number(profile?.initial_weight_kg ?? 0) || 0;
-    const coef = Number(profile?.water_ml_per_kg ?? 50) || 50;
-    // Meta de água ancorada no peso da anamnese — o peso diário não afeta o %.
-    const waterGoalMl = Math.round(goalWeightKg * coef);
+    const coef = Number(profile?.water_ml_per_kg ?? DEFAULT_WATER_ML_PER_KG) || DEFAULT_WATER_ML_PER_KG;
+    // Meta ancorada na anamnese; sem anamnese, usa o último peso registrado.
+    const goalMl = waterGoalMl(profile?.initial_weight_kg, latestWeight?.weight_kg, coef);
 
     const mealNames = prescribedMealNames(diet?.data);
 
-    // Ensure daily log exists only within the retroactive edit window.
-    let logId: string | null = null;
-    let log: any = null;
-    if (isEditableDate(logDate)) {
-      logId = await ensureDailyLog(supabase, studentId, logDate);
-      const { data: l } = await supabase
-        .from("daily_logs")
-        .select("*")
-        .eq("id", logId)
-        .single();
-      log = l;
-      // seed meal_checks for the day using diet meal names
-      if (mealNames.length) {
-        const { data: existing } = await supabase
-          .from("meal_checks")
-          .select("meal_name")
-          .eq("daily_log_id", logId);
-        const have = new Set(
-          (existing ?? []).map((r: any) => String(r.meal_name)),
-        );
-        const missing = mealNames
-          .map((name, idx) => ({
-            daily_log_id: logId,
-            meal_name: name,
-            order_index: idx,
-          }))
-          .filter((r) => !have.has(r.meal_name));
-        if (missing.length) {
-          const { error } = await supabase.from("meal_checks").upsert(missing,
-            { onConflict: "daily_log_id,meal_name", ignoreDuplicates: true });
-          if (error) throw new Error(error.message);
-        }
-      }
-    } else {
-      const { data: l } = await supabase
-        .from("daily_logs")
-        .select("*")
-        .eq("student_id", studentId)
-        .eq("log_date", logDate)
-        .maybeSingle();
-      log = l;
-      logId = l?.id ?? null;
-    }
+    // Reading never writes: the day row is created only by the first real action.
+    const { data: log, error: logError } = await supabase
+      .from("daily_logs")
+      .select("*")
+      .eq("student_id", studentId)
+      .eq("log_date", logDate)
+      .maybeSingle();
+    if (logError) throw new Error(logError.message);
+    const logId: string | null = log?.id ?? null;
 
-    const { data: meals } = logId
+    const { data: checks } = logId
       ? await supabase
           .from("meal_checks")
           .select("*")
           .eq("daily_log_id", logId)
-          .order("order_index")
       : { data: [] };
+    const byName = new Map((checks ?? []).map((c: any) => [String(c.meal_name), c]));
+    const meals = mealNames.map((name, idx) => {
+      const c: any = byName.get(name);
+      return { id: `${idx}:${name}`, meal_name: name, order_index: idx,
+        done: !!c?.done, rating: Number(c?.rating) || 0 };
+    });
 
     const neutralDays = await readNeutralDays(supabase, studentId);
     // Reconcile streak on every open. Reads the freshly written log.
@@ -373,7 +347,7 @@ async function readRegistroDay(supabase: any, studentId: string, logDate: string
       isEditable: isEditableDate(logDate),
       profile,
       weightKg,
-      waterGoalMl,
+      waterGoalMl: goalMl,
       waterMlPerKg: coef,
       log: log ?? {
         water_ml: 0,
@@ -381,13 +355,7 @@ async function readRegistroDay(supabase: any, studentId: string, logDate: string
         rest_day: false,
         daily_score: 0,
       },
-      meals: (meals ?? []).filter((m: any) => mealNames.includes(m.meal_name)) as Array<{
-        id: string;
-        meal_name: string;
-        done: boolean;
-        rating: number;
-        order_index: number;
-      }>,
+      meals,
       dietMealNames: mealNames,
       neutralDays,
       isNeutralDay: neutralDays.some(d => d.log_date === logDate),
@@ -507,7 +475,7 @@ export const upsertMealCheck = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
     z
       .object({
-        mealCheckId: z.string().uuid(),
+        mealName: z.string().trim().min(1).max(200),
         done: z.boolean().optional(),
         rating: z.number().int().min(0).max(5).optional(),
         date: dateSchema.optional(),
@@ -518,23 +486,25 @@ export const upsertMealCheck = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const logDate = data.date ?? todaySP();
     assertEditableDate(logDate);
-    const { data: owned, error: ownedError } = await supabase.from("meal_checks")
-      .select("daily_log_id").eq("id", data.mealCheckId).single();
-    if (ownedError || !owned) throw new Error("Refeição não encontrada");
-    const { data: log, error: logError } = await supabase.from("daily_logs")
-      .select("log_date,student_id").eq("id", owned.daily_log_id).single();
-    if (logError || log?.student_id !== userId || log?.log_date !== logDate) throw new Error("Refeição inválida para este dia");
-    const patch: any = {};
-    if (data.done !== undefined) patch.done = data.done;
-    if (data.rating !== undefined) patch.rating = data.rating;
-    const { data: mc, error } = await supabase
-      .from("meal_checks")
-      .update(patch)
-      .eq("id", data.mealCheckId)
-      .select("daily_log_id")
-      .single();
+    const { data: diet, error: dietError } = await supabase.from("diet_prescriptions")
+      .select("data").eq("student_id", userId).maybeSingle();
+    if (dietError) throw new Error(dietError.message);
+    const names = prescribedMealNames(diet?.data);
+    const orderIndex = names.indexOf(data.mealName);
+    if (orderIndex < 0) throw new Error("Refeição não encontrada na sua dieta.");
+    const logId = await ensureDailyLog(supabase, userId, logDate);
+    const { data: existing, error: existingError } = await supabase.from("meal_checks")
+      .select("done,rating").eq("daily_log_id", logId).eq("meal_name", data.mealName).maybeSingle();
+    if (existingError) throw new Error(existingError.message);
+    const { error } = await supabase.from("meal_checks").upsert({
+      daily_log_id: logId,
+      meal_name: data.mealName,
+      order_index: orderIndex,
+      done: data.done ?? existing?.done ?? false,
+      rating: data.rating ?? existing?.rating ?? 0,
+    }, { onConflict: "daily_log_id,meal_name" });
     if (error) throw new Error(error.message);
-    const s = await recomputeScore(supabase, userId, mc.daily_log_id);
+    const s = await recomputeScore(supabase, userId, logId);
     return { ok: true, ...s };
   });
 
@@ -694,9 +664,8 @@ export const getStudentAdherence = createServerFn({ method: "POST" })
 
     const weightKg =
       Number(latestWeight?.weight_kg ?? profile?.initial_weight_kg ?? 0) || 0;
-    const goalWeightKg = Number(profile?.initial_weight_kg ?? 0) || 0;
-    const coef = Number(profile?.water_ml_per_kg ?? 50) || 50;
-    const waterGoalMl = Math.round(goalWeightKg * coef);
+    const coef = Number(profile?.water_ml_per_kg ?? DEFAULT_WATER_ML_PER_KG) || DEFAULT_WATER_ML_PER_KG;
+    const goalMl = waterGoalMl(profile?.initial_weight_kg, latestWeight?.weight_kg, coef);
 
     const logIds = (logs ?? []).map((l: any) => l.id);
     const { data: mealChecks } = logIds.length
@@ -726,6 +695,8 @@ export const getStudentAdherence = createServerFn({ method: "POST" })
       mealsByLog.set(mc.daily_log_id, cur);
     }
 
+    // Meals are no longer pre-seeded on open, so the prescribed count is the denominator.
+    const prescribedMealCount = prescribedMealNames(diet?.data).length;
     const days = (logs ?? []).map((l: any) => {
       const meals = mealsByLog.get(l.id) ?? {
         done: 0,
@@ -737,14 +708,14 @@ export const getStudentAdherence = createServerFn({ method: "POST" })
         date: l.log_date as string,
         water_ml: Number(l.water_ml) || 0,
         water_pct:
-          waterGoalMl > 0
-            ? Math.min(1, (Number(l.water_ml) || 0) / waterGoalMl)
+          goalMl > 0
+            ? Math.min(1, (Number(l.water_ml) || 0) / goalMl)
             : 0,
         trained: !!l.trained,
         rest_day: !!l.rest_day,
         score: Number(l.daily_score) || 0,
         meals_done: meals.done,
-        meals_total: meals.total,
+        meals_total: prescribedMealCount || meals.total,
         meal_avg_rating: meals.ratingCount
           ? meals.ratingSum / meals.ratingCount
           : 0,
@@ -774,7 +745,7 @@ export const getStudentAdherence = createServerFn({ method: "POST" })
     return {
       profile,
       weightKg,
-      waterGoalMl,
+      waterGoalMl: goalMl,
       waterMlPerKg: coef,
       dietMealCount,
       today: todayEntry,
@@ -896,8 +867,13 @@ export const setNeutralDays = createServerFn({ method: "POST" })
     startDate: dateSchema, endDate: dateSchema, enabled: z.boolean() }).parse(d))
   .handler(async ({ data, context }) => {
     const studentId = data.studentId ?? context.userId;
-    if (studentId !== context.userId) await assertCanManageStudent(context, studentId);
-    if (data.endDate < data.startDate) throw new Error("A data final deve ser igual ou posterior à inicial.");
+    let isStaff = false;
+    if (studentId !== context.userId) {
+      await assertCanManageStudent(context, studentId);
+      isStaff = true;
+    }
+    const rangeError = neutralRangeError(data.startDate, data.endDate, todaySP(), isStaff);
+    if (rangeError) throw new Error(rangeError);
     const rows = [];
     for (let date = data.startDate; date <= data.endDate; date = addRegistroDays(date, 1)) {
       rows.push({ student_id: studentId, log_date: date, enabled: data.enabled,

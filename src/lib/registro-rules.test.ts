@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRegistroDays, calcScore, calculateStreak, canEditRegistroDate, mealPercentage, validRegistroDate } from './registro-rules';
+import { addRegistroDays, calcScore, calculateStreak, canEditRegistroDate, mealPercentage, neutralRangeError, validRegistroDate, waterGoalMl } from './registro-rules';
 import { OptimisticDayQueue } from './registro-optimistic';
 
 describe('daily registration rules', () => {
@@ -75,5 +75,33 @@ describe('pending registration cache', () => {
     queue.add(1, d => { d.water += 250; });
     queue.add(2, d => { d.trained = true; });
     expect(queue.settle(1)).toEqual({ water: 0, trained: true });
+  });
+});
+describe('water goal', () => {
+  it('uses the anamnese weight when present, even after new weigh-ins', () => {
+    expect(waterGoalMl(60, 80, 50)).toBe(3000);
+  });
+  it('falls back to the latest logged weight when the anamnese weight is missing', () => {
+    expect(waterGoalMl(null, 80, 50)).toBe(4000);
+  });
+  it('is zero when there is no weight at all and defaults to 50 ml/kg', () => {
+    expect(waterGoalMl(null, null, 50)).toBe(0);
+    expect(waterGoalMl(70, null, null)).toBe(3500);
+  });
+});
+
+describe('travel period limits', () => {
+  const today = '2026-11-27';
+  it('accepts up to 30 days per request and rejects 31', () => {
+    expect(neutralRangeError('2026-11-20', '2026-12-19', today, false)).toBeNull();
+    expect(neutralRangeError('2026-11-20', '2026-12-20', today, false)).toMatch('30 dias');
+    expect(neutralRangeError('1900-01-01', '2100-01-01', today, true)).toMatch('30 dias');
+  });
+  it('lets students start at most seven days back', () => {
+    expect(neutralRangeError('2026-11-20', '2026-11-21', today, false)).toBeNull();
+    expect(neutralRangeError('2026-11-19', '2026-11-21', today, false)).toMatch('7 dias');
+  });
+  it('lets trainers and admins mark any date, still within 30 days', () => {
+    expect(neutralRangeError('2025-01-01', '2025-01-30', today, true)).toBeNull();
   });
 });

@@ -1,5 +1,27 @@
 export const STREAK_THRESHOLD = 80;
 export const RETROACTIVE_DAYS = 7;
+export const MAX_NEUTRAL_RANGE_DAYS = 30;
+export const DEFAULT_WATER_ML_PER_KG = 50;
+
+/** Water goal anchored to the anamnese weight; falls back to the latest logged weight. */
+export function waterGoalMl(initialWeightKg: unknown, latestWeightKg: unknown, mlPerKg: unknown): number {
+  const initial = Number(initialWeightKg) || 0;
+  const weight = initial > 0 ? initial : Number(latestWeightKg) || 0;
+  const coef = Number(mlPerKg) || DEFAULT_WATER_ML_PER_KG;
+  return weight > 0 ? Math.round(weight * coef) : 0;
+}
+
+/** Returns an error message, or null when the neutral-day range is allowed. */
+export function neutralRangeError(start: string, end: string, today: string, isStaff: boolean): string | null {
+  if (!validRegistroDate(start) || !validRegistroDate(end)) return "Data inválida.";
+  if (end < start) return "A data final deve ser igual ou posterior à inicial.";
+  const days = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000) + 1;
+  if (days > MAX_NEUTRAL_RANGE_DAYS) return `Marque no máximo ${MAX_NEUTRAL_RANGE_DAYS} dias por vez.`;
+  if (!isStaff && start < addRegistroDays(today, -RETROACTIVE_DAYS)) {
+    return `Você pode marcar viagem a partir de ${RETROACTIVE_DAYS} dias atrás.`;
+  }
+  return null;
+}
 
 export function addRegistroDays(iso: string, delta: number): string {
   const date = new Date(`${iso}T00:00:00Z`);

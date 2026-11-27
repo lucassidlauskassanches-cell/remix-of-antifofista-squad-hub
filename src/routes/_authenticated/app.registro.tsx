@@ -51,6 +51,7 @@ import { RankingCard } from "@/components/RankingCard";
 import { calcScore } from "@/lib/registro-rules";
 import { OptimisticDayQueue } from "@/lib/registro-optimistic";
 import { NeutralDaysControl } from "@/components/NeutralDaysControl";
+import { useDayRollover, useSaoPauloToday } from "@/hooks/use-sao-paulo-today";
 import html2canvas from "html2canvas-pro";
 
 
@@ -101,7 +102,10 @@ function computeScoreLocal(day: DayData): number {
 
 function RegistroPage() {
   const qc = useQueryClient();
-  const [date, setDate] = useState<string>(todaySP());
+  const today = useSaoPauloToday();
+  const [date, setDate] = useState<string>(today);
+  // App left open overnight: a screen showing the old "today" moves to the new today.
+  useDayRollover(today, (oldToday, newToday) => setDate((cur) => (cur === oldToday ? newToday : cur)));
   const fetchDay = useServerFn(getMyDayRegistro);
   const fetchCtx = useServerFn(getMyContext);
 
@@ -227,11 +231,11 @@ function RegistroPage() {
   });
   const mMeal = useMutation({
     ...writeOptions,
-    mutationFn: (v: { mealCheckId: string; done?: boolean; rating?: number }) =>
+    mutationFn: (v: { mealName: string; done?: boolean; rating?: number }) =>
       mealFn({ data: { ...v, date } }),
     onMutate: (v) =>
       optimisticPatch((d) => {
-        const m = (d.meals ?? []).find((x: any) => x.id === v.mealCheckId);
+        const m = (d.meals ?? []).find((x: any) => x.meal_name === v.mealName);
         if (!m) return;
         if (v.done !== undefined) m.done = v.done;
         if (v.rating !== undefined) {
@@ -293,7 +297,7 @@ function RegistroPage() {
           {!d.isToday && (
             <button
               disabled={pendingCount > 0}
-              onClick={() => setDate(todaySP())}
+              onClick={() => setDate(today)}
               className="text-xs text-primary underline"
             >
               voltar pra hoje
@@ -304,14 +308,14 @@ function RegistroPage() {
           variant="outline"
           size="icon"
           onClick={() => setDate((cur) => addDays(cur, 1))}
-          disabled={date >= todaySP() || pendingCount > 0}
+          disabled={date >= today || pendingCount > 0}
         >
           <ChevronRight className="w-4 h-4" />
         </Button>
       </div>
 
       {/* PRÓXIMO CHECK-IN */}
-      <CheckinAviso date={d.proximoCheckin} today={todaySP()} />
+      <CheckinAviso date={d.proximoCheckin} today={today} />
 
       {/* STREAK */}
       <StreakBanner
@@ -323,7 +327,7 @@ function RegistroPage() {
           studentName={studentName}
       />
 
-      <NeutralDaysControl today={todaySP()} />
+      <NeutralDaysControl today={today} />
       {d.isNeutralDay && <p className="text-sm text-primary border-l-2 border-primary pl-3">VIAGEM / DESCANSO · Dia neutro na sequência</p>}
 
       {/* SCORE */}
@@ -366,19 +370,7 @@ function RegistroPage() {
               </Button>
             </div>
             <div className="flex gap-2">
-              <Input
-                type="number"
-                min={0}
-                max={20000}
-                placeholder="Total ml"
-                defaultValue={consumed}
-                key={consumed}
-                onBlur={(e) => {
-                  const v = Number(e.currentTarget.value);
-                  if (Number.isFinite(v) && v !== consumed)
-                    mSetWater.mutate(v);
-                }}
-              />
+              <WaterTotalInput consumed={consumed} onSave={(v) => mSetWater.mutate(v)} />
             </div>
           </>
         )}
@@ -433,14 +425,14 @@ function RegistroPage() {
         ) : (
           d.meals.map((m) => (
             <MealRow
-              key={m.id}
+              key={m.meal_name}
               meal={m}
               readOnly={readOnly}
               onDone={(done) =>
-                mMeal.mutate({ mealCheckId: m.id, done })
+                mMeal.mutate({ mealName: m.meal_name, done })
               }
               onRate={(rating) =>
-                mMeal.mutate({ mealCheckId: m.id, rating, done: true })
+                mMeal.mutate({ mealName: m.meal_name, rating, done: true })
               }
             />
           ))
@@ -597,6 +589,38 @@ function MealRow({
 }
 
 // ---------- weight ----------
+function WaterTotalInput({ consumed, onSave }: { consumed: number; onSave: (ml: number) => void }) {
+  const [value, setValue] = useState(String(consumed));
+  const focused = useRef(false);
+  // Follow +250/−250 taps only while the student is not typing.
+  useEffect(() => { if (!focused.current) setValue(String(consumed)); }, [consumed]);
+  return (
+    <Input
+      type="number"
+      min={0}
+      max={20000}
+      inputMode="numeric"
+      placeholder="Total ml"
+      value={value}
+      onFocus={() => { focused.current = true; }}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => {
+        focused.current = false;
+        const ml = parseWaterTotal(value);
+        if (ml !== null && ml !== consumed) onSave(ml);
+        else setValue(String(consumed));
+      }}
+    />
+  );
+}
+
+function parseWaterTotal(raw: string): number | null {
+  const text = raw.trim();
+  if (!text) return null;
+  const ml = Number(text);
+  return Number.isInteger(ml) && ml >= 0 && ml <= 20000 ? ml : null;
+}
+
 function WeightCard({
   currentKg,
   date,

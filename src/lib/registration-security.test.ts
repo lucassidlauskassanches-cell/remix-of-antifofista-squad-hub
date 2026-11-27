@@ -104,31 +104,29 @@ beforeEach(() => {
 });
 
 describe("registration security server boundaries", () => {
-  it("creates the JWT student's daily log through the privileged client with the date conflict key", async () => {
-    await invoke(getMyDayRegistro, studentId, { date: today, studentId: trainerId });
-    await invoke(getMyDayRegistro, studentId, { date: today });
+  it("opening the day writes nothing and lists prescribed meals as unchecked", async () => {
+    const day = await invoke(getMyDayRegistro, studentId, { date: today });
+    expect(db.writes).toHaveLength(0);
+    expect(db.rows["daily_logs"]).toHaveLength(0);
+    expect(day.meals).toEqual([{ id: "0:Almoço", meal_name: "Almoço", order_index: 0, done: false, rating: 0 }]);
+  });
+  it("first real action creates the JWT student's log; water, training and meal save score and streak", async () => {
+    await invoke(addWater, studentId, { date: today, deltaMl: 3000, studentId: trainerId });
+    await invoke(setTrained, studentId, { date: today, trained: true });
+    const result = await invoke(upsertMealCheck, studentId, { date: today, mealName: "Almoço", rating: 5, done: true });
     expect(db.rows["daily_logs"]).toHaveLength(1);
     expect(db.rows["daily_logs"]?.[0]?.student_id).toBe(studentId);
-    expect(db.writes.filter(w => w.table === "daily_logs").every(w => w.admin)).toBe(true);
-  });
-  it("keeps water RPC, training and meal writes working while calculating score and streak through admin", async () => {
-    await invoke(getMyDayRegistro, studentId, { date: today });
-    const meal = db.rows["meal_checks"]?.[0];
-    if (!meal) throw new Error("Missing seeded meal");
-    meal.id = mealId;
-    await invoke(addWater, studentId, { date: today, deltaMl: 3000 });
-    await invoke(setTrained, studentId, { date: today, trained: true });
-    const result = await invoke(upsertMealCheck, studentId, { date: today, mealCheckId: mealId, done: true, rating: 5 });
     expect(result.score).toBe(100);
-    expect(result.day.log.water_ml).toBe(3000);
-    expect(result.day.log.trained).toBe(true);
     expect(result.day.streak.current_streak).toBe(1);
-    expect(result.day.streak.total_completed_days).toBe(1);
-    expect(db.rpcCalls.find(r => r.name === "add_registro_water")?.admin).toBe(false);
-    expect(db.writes.filter(w => w.table === "streaks").every(w => w.admin && w.payload.student_id === studentId)).toBe(true);
+    expect(db.rows["meal_checks"]).toHaveLength(1);
     const reopened = await invoke(getMyDayRegistro, studentId, { date: today });
     expect(reopened.log.daily_score).toBe(100);
     expect(reopened.meals[0]?.done).toBe(true);
+    expect(reopened.meals[0]?.rating).toBe(5);
+  });
+  it("rejects meals that are not in the student's diet", async () => {
+    await expect(invoke(upsertMealCheck, studentId, { date: today, mealName: "Pizza", done: true })).rejects.toThrow("não encontrada");
+    expect(db.rows["daily_logs"]).toHaveLength(0);
   });
   it("rejects dates outside today plus the preceding seven days before privileged creation", async () => {
     await expect(invoke(addWater, studentId, { date: "2000-01-01", deltaMl: 250 })).rejects.toThrow("sete dias anteriores");

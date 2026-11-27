@@ -32,6 +32,7 @@ async function runResponse() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const today = todayInSaoPaulo();
   const students = await getActiveSubscribedStudents();
+  const { waterGoalMl } = await import("@/lib/registro-rules");
   const ids = students.map((s) => s.id);
   const results = { total: students.length, sent: 0, skipped: 0, notEligible: 0 };
   if (ids.length === 0) return json(results);
@@ -52,12 +53,11 @@ async function runResponse() {
           results.notEligible++;
           return;
         }
-        const weight = await getLatestWeightKg(s.id, s.initial_weight_kg);
-        if (!weight || !s.water_ml_per_kg) {
+        const goalMl = waterGoalMl(s.initial_weight_kg, await getLatestWeightKg(s.id), s.water_ml_per_kg);
+        if (!goalMl) {
           results.notEligible++;
           return;
         }
-        const goalMl = Math.round(weight * s.water_ml_per_kg);
         const remaining = goalMl - drunk;
         if (remaining <= 0 || remaining > GAP_MAX_ML) {
           results.notEligible++;

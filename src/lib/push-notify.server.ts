@@ -87,7 +87,7 @@ export async function sendOncePerDay(
 }
 
 /** Latest known weight for a student, falling back to initial. */
-export async function getLatestWeightKg(studentId: string, fallback: number | null) {
+export async function getLatestWeightKg(studentId: string) {
   const { data } = await supabaseAdmin
     .from("weight_entries")
     .select("weight_kg, entry_date")
@@ -95,7 +95,7 @@ export async function getLatestWeightKg(studentId: string, fallback: number | nu
     .order("entry_date", { ascending: false })
     .limit(1)
     .maybeSingle();
-  return (data?.weight_kg ?? fallback) ?? null;
+  return data?.weight_kg ?? null;
 }
 
 /** Active students that have at least one push subscription. */

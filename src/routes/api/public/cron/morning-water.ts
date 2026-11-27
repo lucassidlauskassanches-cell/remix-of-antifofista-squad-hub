@@ -29,16 +29,17 @@ async function runResponse() {
   } = await import("@/lib/push-notify.server");
   const today = todayInSaoPaulo();
   const students = await getActiveSubscribedStudents();
+  const { waterGoalMl } = await import("@/lib/registro-rules");
   const results = { total: students.length, sent: 0, skipped: 0, noGoal: 0 };
   await Promise.all(
     students.map(async (s) => {
       try {
-        const weight = await getLatestWeightKg(s.id, s.initial_weight_kg);
-        if (!weight || !s.water_ml_per_kg) {
+        const goalMl = waterGoalMl(s.initial_weight_kg, await getLatestWeightKg(s.id), s.water_ml_per_kg);
+        if (!goalMl) {
           results.noGoal++;
           return;
         }
-        const litres = Math.round((weight * s.water_ml_per_kg) / 100) / 10;
+        const litres = Math.round(goalMl / 100) / 10;
         const r = await sendOncePerDay(
           s.id,
           "morning_water",
