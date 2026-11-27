@@ -64,6 +64,13 @@
       "when": 1795786367586,
       "tag": "0008_restrict_gallery_to_members",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795788305842,
+      "tag": "0009_restrict_neutral_day_dates_and_latest_weights",
+      "breakpoints": true
     }
   ]
 }

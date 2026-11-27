@@ -13,3 +13,5 @@
 - crm-data fetchAll requires primary-key ordering and throws at its page limit instead of truncating; panel adherence/last-activity rules live in crm-data helpers shared by panel, Manual de Bordo and crons.
 - Registro writes read one registro_day_snapshot RPC (RLS as the user), compute the score once and reconcile the streak only when the day crosses STREAK_THRESHOLD or rest/neutral changes; opening the day still reconciles because days pass without actions.
 - Security headers (CSP with frame-ancestors 'none', X-Frame-Options DENY) are added in src/server.ts only for published hosts, because the Lovable editor preview runs the app inside a frame.
+- Vitest uses a standalone config without Start transport transforms; security tests capture registered handlers with mocked contexts and validators, so they run outside the editor.
+- Push weight lookups use the service-role-only latest-weight RPC in bounded student chunks, so historical rows are not downloaded.

@@ -10,3 +10,7 @@
 - [x] Restringir RPCs de ranking ao serviço autenticado do app.
 - [x] Proteger score, sequência e meta sem interromper registros e anamnese.
 - [x] Restringir alteração de login ao admin e testar permissões e fluxos.
+- [x] Restringir datas de viagem na API sem alterar acesso de treinador/admin.
+- [x] Executar testes de handlers sem transporte de server functions.
+- [x] Consultar apenas o último peso de cada aluno nas notificações.
+- [x] Atualizar SheetJS e validar importação de treino/dieta; executar vitest completo.

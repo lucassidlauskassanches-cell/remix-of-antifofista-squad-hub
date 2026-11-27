@@ -1014,6 +1014,13 @@ export type Database = {
           student_id: string
         }[]
       }
+      get_latest_weights_kg: {
+        Args: { _student_ids: string[] }
+        Returns: {
+          student_id: string
+          weight_kg: number
+        }[]
+      }
       get_leaderboard: {
         Args: { _caller: string; _period: string }
         Returns: {

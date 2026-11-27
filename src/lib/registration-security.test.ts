@@ -6,6 +6,7 @@ const db = vi.hoisted(() => ({
   rpcCalls: [] as { name: string; args: any; admin: boolean }[],
   authWrites: [] as any[],
   calls: 0,
+  handlers: new WeakMap<Function, (args: any) => Promise<any>>(),
 }));
 
 vi.mock("@tanstack/react-start", () => ({
@@ -14,7 +15,11 @@ vi.mock("@tanstack/react-start", () => ({
     const builder = {
       middleware: () => builder,
       inputValidator: (fn: typeof validate) => { validate = fn; return builder; },
-      handler: (fn: any) => (args: any) => fn({ ...args, data: validate(args.data) }),
+      handler: (fn: any) => {
+        const transport = () => { throw new Error("Unit tests must invoke the internal handler, not server transport"); };
+        db.handlers.set(transport, (args: any) => fn({ ...args, data: validate(args.data) }));
+        return transport;
+      },
     };
     return builder;
   },
@@ -101,7 +106,8 @@ function client(admin: boolean, userId: string) {
 
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: client(true, "service") }));
 
-import { ackMilestone, addWater, getMyDayRegistro, saveStudentAnamnese, setTrained, upsertMealCheck } from "./registro.functions";
+import { ackMilestone, addWater, getMyDayRegistro, saveStudentAnamnese, setNeutralDays, setTrained, upsertMealCheck } from "./registro.functions";
+import { addRegistroDays } from "./registro-rules";
 import { assignStudentTrainer, updateStudentProfile } from "./squad.functions";
 import { getLeaderboard, getTrainerLeaderboard } from "./leaderboard.functions";
 
@@ -111,8 +117,13 @@ const adminId = "33333333-3333-4333-8333-333333333333";
 const mealId = "44444444-4444-4444-8444-444444444444";
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const context = (id: string) => ({ userId: id, supabase: client(false, id) });
-// The mock exposes the actual handler, with input validation, instead of the transport wrapper.
-const invoke = (fn: any, id: string, data: any = {}) => fn({ context: context(id), data });
+// Capture the handler registered with the builder and preserve its input validator.
+// Calling a server-function transport here is deliberately an error.
+const invoke = (fn: Function, id: string, data: any = {}) => {
+  const handler = db.handlers.get(fn);
+  if (!handler) throw new Error("Internal handler was not registered");
+  return handler({ context: context(id), data });
+};
 
 beforeEach(() => {
   db.rows = {
@@ -137,6 +148,22 @@ describe("registration speed", () => {
 });
 
 describe("registration security server boundaries", () => {
+  it("allows a student to mark exactly seven days back, but rejects eight before writing", async () => {
+    const sevenDaysBack = addRegistroDays(today, -7);
+    await invoke(setNeutralDays, studentId, { startDate: sevenDaysBack, endDate: sevenDaysBack, enabled: true });
+    expect(db.rows["registro_neutral_days"]?.[0]?.log_date).toBe(sevenDaysBack);
+    db.writes = [];
+    const eightDaysBack = addRegistroDays(today, -8);
+    await expect(invoke(setNeutralDays, studentId, { startDate: eightDaysBack, endDate: eightDaysBack, enabled: true })).rejects.toThrow("7 dias");
+    expect(db.writes).toHaveLength(0);
+  });
+  it("keeps assigned trainer and admin access to older neutral days", async () => {
+    for (const staffId of [trainerId, adminId]) {
+      await invoke(setNeutralDays, staffId, { studentId, startDate: "2025-01-01", endDate: "2025-01-01", enabled: true });
+      expect(db.rows["registro_neutral_days"]?.[0]?.log_date).toBe("2025-01-01");
+      expect(db.rows["registro_neutral_days"]?.[0]?.created_by).toBe(staffId);
+    }
+  });
   it("opening the day writes nothing and lists prescribed meals as unchecked", async () => {
     const day = await invoke(getMyDayRegistro, studentId, { date: today });
     expect(db.writes).toHaveLength(0);
