@@ -16,6 +16,7 @@ import {
 import { getMyContext } from "@/lib/access.functions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
@@ -32,6 +33,7 @@ import {
   Flame,
   Shield,
   Moon,
+  Plane,
   X,
   CalendarCheck,
 } from "lucide-react";
@@ -100,6 +102,15 @@ function computeScoreLocal(day: DayData): number {
   });
 }
 
+/** Turns technical failures into an instruction the student can follow. */
+function friendlyError(e: any, fallback: string): string {
+  const msg = String(e?.message ?? "");
+  if (!msg || /failed to fetch|networkerror|load failed|fetch/i.test(msg)) return fallback;
+  if (/jwt|auth|session/i.test(msg)) return "Sua sessão expirou. Saia e entre de novo no app.";
+  if (/^erro$/i.test(msg) || /violates|duplicate key|permission denied|42\d{3}/i.test(msg)) return fallback;
+  return msg;
+}
+
 function RegistroPage() {
   const qc = useQueryClient();
   const today = useSaoPauloToday();
@@ -156,8 +167,7 @@ function RegistroPage() {
     else if (server) qc.setQueryData(ctx.key, server);
   }
   function toastMutationError(e: any) {
-    toast.error(e?.message && !/failed to fetch|networkerror|load failed/i.test(e.message)
-      ? e.message : "Não foi possível salvar. Confira sua conexão e tente novamente.");
+    toast.error(friendlyError(e, "Não foi possível salvar. Confira sua conexão e toque de novo."));
   }
   const writeOptions = {
     mutationKey: ["registro-write"],
@@ -265,9 +275,6 @@ function RegistroPage() {
 
   return (
     <div className="space-y-4">
-      <RotatingBannerStrip />
-      <PushNotificationsCard />
-      <RankingCard />
       {/* header: date nav */}
       <div className="flex items-center justify-between">
         <Button
@@ -314,25 +321,10 @@ function RegistroPage() {
         </Button>
       </div>
 
-      {/* PRÓXIMO CHECK-IN */}
-      <CheckinAviso date={d.proximoCheckin} today={today} />
-
-      {/* STREAK */}
-      <StreakBanner
-          streak={streak}
-          patente={patente}
-          onAck={(m) => {
-            ackFn({ data: { milestone: m } }).finally(() => invalidateAll());
-          }}
-          studentName={studentName}
-      />
-
-      <NeutralDaysControl today={today} />
-      {d.isNeutralDay && <p className="text-sm text-primary border-l-2 border-primary pl-3">VIAGEM / DESCANSO · Dia neutro na sequência</p>}
-
       {/* SCORE */}
       <ScoreBanner score={score} readOnly={readOnly} onShare={() => {}} />
 
+      {d.isNeutralDay && <p className="text-sm text-primary border-l-2 border-primary pl-3">VIAGEM / DESCANSO · Dia neutro na sequência</p>}
       {/* WATER */}
       <Card className="p-4 space-y-3">
         <div className="flex items-center gap-2">
@@ -409,6 +401,23 @@ function RegistroPage() {
           <Moon className="w-4 h-4 mr-2" />
           {isRestDay ? "✓ DIA DE DESCANSO" : "MARCAR DIA DE DESCANSO"}
         </Button>
+        <Drawer>
+          <DrawerTrigger asChild>
+            <Button variant="ghost" size="sm" className="w-full text-xs">
+              <Plane className="w-4 h-4 mr-2" />
+              Vou viajar / dia neutro
+            </Button>
+          </DrawerTrigger>
+          <DrawerContent>
+            <DrawerHeader>
+              <DrawerTitle>Viagem / dia neutro</DrawerTitle>
+              <DrawerDescription>Dias neutros não quebram nem somam na sua sequência.</DrawerDescription>
+            </DrawerHeader>
+            <div className="px-4 pb-6">
+              <NeutralDaysControl today={today} />
+            </div>
+          </DrawerContent>
+        </Drawer>
       </Card>
 
 
@@ -442,6 +451,22 @@ function RegistroPage() {
       {/* PESO */}
       <WeightCard currentKg={d.weightKg} date={date} readOnly={readOnly} onSaved={invalidateAll} />
 
+      {/* STREAK */}
+      <StreakBanner
+          streak={streak}
+          patente={patente}
+          onAck={(m) => {
+            ackFn({ data: { milestone: m } }).finally(() => invalidateAll());
+          }}
+          studentName={studentName}
+      />
+
+      <RankingCard />
+      {/* PRÓXIMO CHECK-IN */}
+      <CheckinAviso date={d.proximoCheckin} today={today} />
+
+      <RotatingBannerStrip />
+      <PushNotificationsCard />
       {/* SHARE */}
       <ShareSection score={score} date={date} studentName={studentName} />
     </div>
@@ -651,7 +676,7 @@ function WeightCard({
       setVal("");
       onSaved();
     },
-    onError: (e: any) => toast.error(e.message ?? "Erro"),
+    onError: (e: any) => toast.error(friendlyError(e, "Não deu para salvar o peso. Confira a conexão e toque em salvar de novo.")),
   });
 
   const data =
@@ -686,7 +711,7 @@ function WeightCard({
           onClick={() => {
             const n = Number(val);
             if (Number.isFinite(n) && n >= 20 && n <= 400) mSave.mutate(n);
-            else toast.error("Peso inválido");
+            else toast.error("Peso inválido. Digite um valor entre 20 e 400 kg, por exemplo 72,5.");
           }}
           disabled={readOnly || mSave.isPending || !val}
         >
@@ -776,7 +801,7 @@ function ShareSection({
         toast.info("Compartilhamento nativo indisponível — imagem baixada.");
       }
     } catch (e: any) {
-      if (e?.name !== "AbortError") toast.error(e.message ?? "Erro");
+      if (e?.name !== "AbortError") toast.error(friendlyError(e, "Não deu para compartilhar. Tente de novo ou tire um print da tela."));
     } finally {
       setBusy(false);
     }
@@ -788,7 +813,7 @@ function ShareSection({
       const blob = await capture();
       if (blob) downloadBlob(blob, `antifofista-${date}.png`);
     } catch (e: any) {
-      toast.error(e.message ?? "Erro");
+      toast.error(friendlyError(e, "Não deu para gerar a imagem. Tente de novo em alguns segundos."));
     } finally {
       setBusy(false);
     }
@@ -1027,7 +1052,7 @@ function MilestoneModal({
         toast.info("Compartilhamento nativo indisponível — imagem baixada.");
       }
     } catch (e: any) {
-      if (e?.name !== "AbortError") toast.error(e.message ?? "Erro");
+      if (e?.name !== "AbortError") toast.error(friendlyError(e, "Não deu para compartilhar. Tente de novo ou tire um print da tela."));
     } finally {
       setBusy(false);
     }
@@ -1039,7 +1064,7 @@ function MilestoneModal({
       const blob = await capture();
       if (blob) downloadBlob(blob, `antifofista-${days}dias.png`);
     } catch (e: any) {
-      toast.error(e.message ?? "Erro");
+      toast.error(friendlyError(e, "Não deu para gerar a imagem. Tente de novo em alguns segundos."));
     } finally {
       setBusy(false);
     }

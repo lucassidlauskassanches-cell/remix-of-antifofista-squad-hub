@@ -1,3 +1,4 @@
+import { OfflineNotice } from "@/components/OfflineNotice";
 import { createFileRoute, Outlet, Link, useNavigate, useLocation } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -192,6 +193,7 @@ function AppShell() {
 
       <main className="relative z-10 flex-1 max-w-3xl mx-auto w-full px-4 py-4">
         <Outlet />
+        <OfflineNotice />
       </main>
 
       {ctx.isAluno && !ctx.isTreinador && !ctx.isAdmin && (

@@ -11,3 +11,5 @@
 - Water goals come only from the shared waterGoalMl helper in registro-rules, so app, trainer views and push crons agree.
 - Logbook week sets are unique per (student, exercise, week, set, block_key) where block_key is generated from block_label, so the same exercise in two blocks never overwrites; saves go through one batched upsert.
 - crm-data fetchAll requires primary-key ordering and throws at its page limit instead of truncating; panel adherence/last-activity rules live in crm-data helpers shared by panel, Manual de Bordo and crons.
+- Registro writes read one registro_day_snapshot RPC (RLS as the user), compute the score once and reconcile the streak only when the day crosses STREAK_THRESHOLD or rest/neutral changes; opening the day still reconciles because days pass without actions.
+- Security headers (CSP with frame-ancestors 'none', X-Frame-Options DENY) are added in src/server.ts only for published hosts, because the Lovable editor preview runs the app inside a frame.

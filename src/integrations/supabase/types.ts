@@ -1039,6 +1039,10 @@ export type Database = {
           trainer_name: string
         }[]
       }
+      registro_day_snapshot: {
+        Args: { _date: string; _student: string }
+        Returns: Json
+      }
     }
     Enums: {
       app_role: "aluno" | "treinador" | "admin"

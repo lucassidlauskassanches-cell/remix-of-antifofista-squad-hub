@@ -5,6 +5,7 @@ const db = vi.hoisted(() => ({
   writes: [] as { table: string; admin: boolean; payload: any }[],
   rpcCalls: [] as { name: string; args: any; admin: boolean }[],
   authWrites: [] as any[],
+  calls: 0,
 }));
 
 vi.mock("@tanstack/react-start", () => ({
@@ -26,6 +27,7 @@ function client(admin: boolean, userId: string) {
       db.authWrites.push({ id, payload }); return { error: null };
     } } },
     rpc: async (name: string, args: any) => {
+      db.calls++;
       db.rpcCalls.push({ name, args, admin });
       if (name === "add_registro_water") {
         const row = db.rows["daily_logs"]?.find(r => r.id === args.p_log_id && r.student_id === userId);
@@ -33,9 +35,26 @@ function client(admin: boolean, userId: string) {
         row.water_ml += args.p_delta;
         return { error: null };
       }
+      if (name === "registro_day_snapshot") {
+        const t = (n: string) => db.rows[n] ?? [];
+        const log = t("daily_logs").find(r => r.student_id === args._student && r.log_date === args._date) ?? null;
+        const weights = t("weight_entries").filter(r => r.student_id === args._student)
+          .sort((a, b) => String(b.entry_date).localeCompare(String(a.entry_date)));
+        return { data: {
+          profile: t("profiles").find(r => r.id === args._student) ?? null,
+          latest_weight: weights[0] ?? null,
+          diet: t("diet_prescriptions").find(r => r.student_id === args._student)?.data ?? null,
+          proximo_checkin: t("student_crm").find(r => r.student_id === args._student)?.proximo_checkin ?? null,
+          log: log ? { ...log } : null,
+          checks: log ? t("meal_checks").filter(r => r.daily_log_id === log.id).map(r => ({ ...r })) : [],
+          neutral_days: t("registro_neutral_days").filter(r => r.student_id === args._student && r.enabled).map(r => ({ log_date: r.log_date })),
+          streak: t("streaks").find(r => r.student_id === args._student) ?? null,
+        }, error: null };
+      }
       return { data: [{ student_id: args._caller, is_self: true }], error: null };
     },
     from: (table: string) => {
+      db.calls++;
       let mode = "select", payload: any, options: any;
       const filters: ((row: any) => boolean)[] = [];
       const run = () => {
@@ -51,12 +70,14 @@ function client(admin: boolean, userId: string) {
           if (mode === "update") found.forEach(r => Object.assign(r, payload));
           if (mode === "upsert") {
             const keys = String(options?.onConflict ?? "id").split(",");
+            const affected: any[] = [];
             for (const item of Array.isArray(payload) ? payload : [payload]) {
               const existing = rows.find(r => keys.every(k => r[k] === item[k]));
-              if (existing) { if (!options?.ignoreDuplicates) Object.assign(existing, item); }
-              else rows.push({ id: `row-${rows.length}`, water_ml: 0, trained: false,
-                rest_day: false, daily_score: 0, done: false, rating: 0, ...item });
+              if (existing) { if (!options?.ignoreDuplicates) Object.assign(existing, item); affected.push(existing); }
+              else { const row = { id: `row-${rows.length}`, water_ml: 0, trained: false,
+                rest_day: false, daily_score: 0, done: false, rating: 0, ...item }; rows.push(row); affected.push(row); }
             }
+            return { data: affected, error: null };
           }
         }
         return { data: found, error: null };
@@ -101,6 +122,18 @@ beforeEach(() => {
     daily_logs: [], meal_checks: [], streaks: [], registro_neutral_days: [], weight_entries: [], student_crm: [],
   };
   db.writes = []; db.rpcCalls = []; db.authWrites = [];
+});
+
+describe("registration speed", () => {
+  it("a tap that does not cross 80% uses at most 4 database calls", async () => {
+    await invoke(addWater, studentId, { date: today, deltaMl: 250 });
+    db.calls = 0;
+    await invoke(addWater, studentId, { date: today, deltaMl: 250 });
+    expect(db.calls).toBeLessThanOrEqual(4);
+    db.calls = 0;
+    await invoke(setTrained, studentId, { date: today, trained: true });
+    expect(db.calls).toBeLessThanOrEqual(4);
+  });
 });
 
 describe("registration security server boundaries", () => {
