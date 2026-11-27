@@ -268,7 +268,7 @@ function EstruturadoPage() {
         {planilha ? "Ver treino em cards" : "Ver treino em planilha"}
       </button>
 
-      <div className="af-controls">
+      <div className="af-controls" data-timer-avoid>
         <div className="af-controls-left">
           {plan.blocks.length > 1 && (
             <div className="af-week">
@@ -776,7 +776,7 @@ function RestTimer() {
   // Load saved position (or default to bottom-right, above bottom nav)
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const raw = localStorage.getItem("treino:timerPos");
+    const raw = localStorage.getItem("treino:timerPos2");
     const el = rootRef.current;
     const w = el?.offsetWidth ?? 156;
     const h = el?.offsetHeight ?? 150;
@@ -789,17 +789,24 @@ function RestTimer() {
         return;
       } catch {}
     }
-    setPos({
-      x: Math.max(margin, window.innerWidth - w - margin),
-      y: Math.max(margin, window.innerHeight - h - bottomNav),
-    });
+    setPos(
+      clamp(
+        Math.max(margin, window.innerWidth - w - margin),
+        Math.max(margin, window.innerHeight - h - bottomNav),
+        w,
+        h,
+      ),
+    );
   }, []);
 
   function clamp(x: number, y: number, w: number, h: number) {
     const margin = 4;
     const maxX = Math.max(margin, window.innerWidth - w - margin);
-    const maxY = Math.max(margin, window.innerHeight - h - margin);
-    return { x: Math.min(Math.max(margin, x), maxX), y: Math.min(Math.max(margin, y), maxY) };
+    const maxY = Math.max(margin, window.innerHeight - h - 80);
+    // Never cover the top tabs or the block/week buttons.
+    const avoid = document.querySelector("[data-timer-avoid]")?.getBoundingClientRect();
+    const minY = Math.min(maxY, Math.max(margin, (avoid?.bottom ?? 0) + 8));
+    return { x: Math.min(Math.max(margin, x), maxX), y: Math.min(Math.max(minY, y), maxY) };
   }
 
   // Reclamp on viewport resize
@@ -832,7 +839,7 @@ function RestTimer() {
     if (!dragRef.current || dragRef.current.pointerId !== e.pointerId) return;
     dragRef.current = null;
     setDragging(false);
-    if (pos) localStorage.setItem("treino:timerPos", JSON.stringify(pos));
+    if (pos) localStorage.setItem("treino:timerPos2", JSON.stringify(pos));
   }
 
   const restoredRef = useRef(false);

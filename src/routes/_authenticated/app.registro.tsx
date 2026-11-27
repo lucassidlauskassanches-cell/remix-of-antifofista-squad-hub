@@ -322,7 +322,7 @@ function RegistroPage() {
       </div>
 
       {/* SCORE */}
-      <ScoreBanner score={score} readOnly={readOnly} onShare={() => {}} />
+      <ScoreBanner score={score} readOnly={readOnly} isToday={d.isToday} onShare={() => {}} />
 
       {d.isNeutralDay && <p className="text-sm text-primary border-l-2 border-primary pl-3">VIAGEM / DESCANSO · Dia neutro na sequência</p>}
       {/* WATER */}
@@ -338,7 +338,7 @@ function RegistroPage() {
         </div>
         <WaterRing consumed={consumed} goal={goal} />
         <div className="text-center text-xs text-muted-foreground">
-          Meta: {goal ? `${(goal / 1000).toFixed(2)} L` : "defina seu peso"} —
+          Meta: {goal ? `${fmtBR(goal / 1000, 2)} L` : "defina seu peso"} —
           coeficiente {d.waterMlPerKg} ml/kg
         </div>
         {!readOnly && (
@@ -473,9 +473,13 @@ function RegistroPage() {
   );
 }
 
+function fmtBR(n: number, digits: number): string {
+  return n.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
 // ---------- score banner ----------
-function ScoreBanner({ score, readOnly }: { score: number; readOnly: boolean; onShare: () => void }) {
-  const p = getPatente(score);
+function ScoreBanner({ score, readOnly, isToday }: { score: number; readOnly: boolean; isToday: boolean; onShare: () => void }) {
+  const p = getPatente(score, isToday);
   return (
     <Card
       className="p-4 border-2 relative overflow-hidden"
@@ -491,7 +495,7 @@ function ScoreBanner({ score, readOnly }: { score: number; readOnly: boolean; on
             className="tactical-heading text-4xl leading-none"
             style={{ color: p.accent }}
           >
-            {Math.round(score)}%
+            {fmtBR(Math.round(score), 0)}%
           </div>
         </div>
       </div>
@@ -541,10 +545,10 @@ function WaterRing({ consumed, goal }: { consumed: number; goal: number }) {
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <div className="tactical-heading text-2xl">
-            {(consumed / 1000).toFixed(2)}L
+            {fmtBR(consumed / 1000, 2)} L
           </div>
           <div className="text-[10px] text-muted-foreground">
-            {Math.round(pct * 100)}%
+            {fmtBR(Math.round(pct * 100), 0)}%
           </div>
         </div>
       </div>
@@ -692,7 +696,7 @@ function WeightCard({
         <h2 className="tactical-heading text-sm tracking-widest">PESO</h2>
         {currentKg > 0 && (
           <span className="ml-auto text-xs text-muted-foreground">
-            atual: {currentKg.toFixed(1)} kg
+            atual: {fmtBR(currentKg, 1)} kg
           </span>
         )}
       </div>
@@ -793,7 +797,7 @@ function ShareSection({
         await nav.share({
           files: [file],
           title: "Antifofista Squad",
-          text: `Score de hoje: ${Math.round(score)}% — ${getPatente(score).rank}`,
+          text: `Score de hoje: ${fmtBR(Math.round(score), 0)}% — ${getPatente(score).rank}`,
         });
       } else {
         // fallback download

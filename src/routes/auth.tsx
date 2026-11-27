@@ -213,13 +213,9 @@ function AuthPage() {
         <div className="mt-6 flex flex-col items-center gap-3 text-sm">
           {mode === "login" && (
             <>
-              <button
-                type="button"
-                onClick={() => setMode("signup")}
-                className="tactical-heading text-primary hover:text-primary/80"
-              >
-                CRIAR NOVA CONTA
-              </button>
+              <p className="text-xs text-muted-foreground text-center">
+                Seu acesso é criado pelo seu treinador.
+              </p>
               <button
                 type="button"
                 onClick={() => setMode("forgot")}

@@ -7,7 +7,7 @@ export type PatenteInfo = {
   accent: string; // hex color
 };
 
-export function getPatente(score: number): PatenteInfo {
+export function getPatente(score: number, isToday = false): PatenteInfo {
   if (score >= 100)
     return {
       rank: "REI DOS ANTIFOFISTAS",
@@ -23,12 +23,14 @@ export function getPatente(score: number): PatenteInfo {
   if (score >= 50)
     return {
       rank: "ANTIFOFISTA",
-      message: "Você está no jogo. Amanhã sobe mais.",
+      message: isToday ? "Você está no jogo. Ainda dá pra subir hoje — registra o que falta." : "Você está no jogo. Amanhã sobe mais.",
       accent: "#D08700",
     };
   return {
     rank: "QUASE UM ANTIFOFISTA",
-    message: "Amanhã o jogo é seu. Volta com fome.",
+    message: isToday
+      ? "O dia ainda não acabou — registra a água e as refeições."
+      : "Amanhã o jogo é seu. Volta com fome.",
     accent: "#B87500",
   };
 }

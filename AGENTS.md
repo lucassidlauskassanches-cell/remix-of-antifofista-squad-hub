@@ -15,3 +15,4 @@
 - Security headers (CSP with frame-ancestors 'none', X-Frame-Options DENY) are added in src/server.ts only for published hosts, because the Lovable editor preview runs the app inside a frame.
 - Vitest uses a standalone config without Start transport transforms; security tests capture registered handlers with mocked contexts and validators, so they run outside the editor.
 - Push weight lookups use the service-role-only latest-weight RPC in bounded student chunks, so historical rows are not downloaded.
+- Student route chunks (registro/treino/nutricional) are grouped via client manualChunks in vite.config.ts to cut first-load requests.
