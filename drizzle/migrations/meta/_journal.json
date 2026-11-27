@@ -71,6 +71,13 @@
       "when": 1795788305842,
       "tag": "0009_restrict_neutral_day_dates_and_latest_weights",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795791089510,
+      "tag": "0010_split_neutral_days_student_policies",
+      "breakpoints": true
     }
   ]
 }

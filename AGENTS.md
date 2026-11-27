@@ -16,3 +16,4 @@
 - Vitest uses a standalone config without Start transport transforms; security tests capture registered handlers with mocked contexts and validators, so they run outside the editor.
 - Push weight lookups use the service-role-only latest-weight RPC in bounded student chunks, so historical rows are not downloaded.
 - Student route chunks (registro/treino/nutricional) are grouped via client manualChunks in vite.config.ts to cut first-load requests.
+- Student neutral-day RLS: SELECT is unrestricted on own rows (streak reads trainer-marked and old days); only INSERT/UPDATE carry the 7-day and created_by limits.
