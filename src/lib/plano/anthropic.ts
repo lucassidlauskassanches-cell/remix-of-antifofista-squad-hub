@@ -5,7 +5,17 @@ import { DEFAULT_FASES, type PlanData, type Fotos } from "./template/types";
 // handler de uma server function (nunca top-level em *.functions.ts ou rotas),
 // pra a chave da Anthropic e o SDK não irem pro bundle do cliente.
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6";
+function model() {
+  return process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6";
+}
+
+/** Detects the real image type from its first bytes (old uploads may be PNG/WebP). */
+export function imageMediaType(buf: Buffer): "image/jpeg" | "image/png" | "image/webp" | "image/gif" {
+  if (buf[0] === 0x89 && buf[1] === 0x50) return "image/png";
+  if (buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") return "image/webp";
+  if (buf.subarray(0, 3).toString("ascii") === "GIF") return "image/gif";
+  return "image/jpeg";
+}
 
 // The structured copy Claude writes. Mirrors the editable fields of PlanData.
 // Fixed scaffolding (fase names/months, periodização, photos) is merged in afterwards.
@@ -221,7 +231,7 @@ function pdfBlock(buf: Buffer): Anthropic.DocumentBlockParam {
 function imgBlock(buf: Buffer): Anthropic.ImageBlockParam {
   return {
     type: "image",
-    source: { type: "base64", media_type: "image/jpeg", data: buf.toString("base64") },
+    source: { type: "base64", media_type: imageMediaType(buf), data: buf.toString("base64") },
   };
 }
 
@@ -275,7 +285,7 @@ export async function generateCopy(inputs: GenerateInputs): Promise<GeneratedCop
   });
 
   const res = await client.messages.create({
-    model: MODEL,
+    model: model(),
     max_tokens: 8000,
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     tools: [TOOL],
@@ -318,7 +328,7 @@ function sanitizeCopy(copy: GeneratedCopy): GeneratedCopy {
 }
 
 function dataUri(buf?: Buffer): string | undefined {
-  return buf ? `data:image/jpeg;base64,${buf.toString("base64")}` : undefined;
+  return buf ? `data:${imageMediaType(buf)};base64,${buf.toString("base64")}` : undefined;
 }
 
 // Merge Claude's copy + fixed scaffolding + form data into a full PlanData.

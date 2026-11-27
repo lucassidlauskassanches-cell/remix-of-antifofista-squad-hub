@@ -9,3 +9,5 @@
 - Daily-log creation, calculated scores and streak writes use dynamically loaded admin clients after JWT ownership validation; ordinary reads and editable daily fields remain under RLS.
 - Protected profile fields are written through authorized server functions; only admins may change existing account login emails, preventing trainer account takeover.- Reading a registration day never writes daily logs or meal checks; rows are created by the first real action, and meals are addressed by prescribed meal name, so opening the app does not fake activity.
 - Water goals come only from the shared waterGoalMl helper in registro-rules, so app, trainer views and push crons agree.
+- Logbook week sets are unique per (student, exercise, week, set, block_key) where block_key is generated from block_label, so the same exercise in two blocks never overwrites; saves go through one batched upsert.
+- crm-data fetchAll requires primary-key ordering and throws at its page limit instead of truncating; panel adherence/last-activity rules live in crm-data helpers shared by panel, Manual de Bordo and crons.

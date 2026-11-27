@@ -40,14 +40,12 @@ async function runResponse() {
   const results = { total: students.length, sent: 0, skipped: 0, notEligible: 0 };
   if (ids.length === 0) return json(results);
 
-  const { data: logs } = await supabaseAdmin
-    .from("daily_logs")
-    .select("student_id, log_date")
-    .in("student_id", ids)
-    .order("log_date", { ascending: false });
+  // Última atividade real (água, treino, descanso, refeição marcada ou peso), calculada no banco.
+  const { data: lastRows, error: lastErr } = await supabaseAdmin.rpc("get_last_real_activity", { _student_ids: ids });
+  if (lastErr) throw new Error(lastErr.message);
   const lastByUser = new Map<string, string>();
-  (logs ?? []).forEach((l) => {
-    if (!lastByUser.has(l.student_id)) lastByUser.set(l.student_id, l.log_date);
+  (lastRows ?? []).forEach((r: { student_id: string; last_date: string | null }) => {
+    if (r.last_date) lastByUser.set(r.student_id, r.last_date);
   });
 
   const cooldownStart = todayInSaoPaulo(-COOLDOWN_DAYS);

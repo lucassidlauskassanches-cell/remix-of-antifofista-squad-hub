@@ -98,6 +98,27 @@ export async function getLatestWeightKg(studentId: string) {
   return data?.weight_kg ?? null;
 }
 
+/** Latest weight per student in one query (paginated, newest first). */
+export async function getLatestWeightsKg(studentIds: string[]) {
+  const out = new Map<string, number>();
+  for (let i = 0; i < studentIds.length; i += 200) {
+    const chunk = studentIds.slice(i, i + 200);
+    for (let page = 0; page < 100; page++) {
+      const { data, error } = await supabaseAdmin
+        .from("weight_entries")
+        .select("id, student_id, weight_kg, entry_date")
+        .in("student_id", chunk)
+        .order("entry_date", { ascending: false })
+        .order("id", { ascending: true })
+        .range(page * 1000, page * 1000 + 999);
+      if (error) throw new Error(error.message);
+      for (const r of data ?? []) if (!out.has(r.student_id)) out.set(r.student_id, Number(r.weight_kg));
+      if (!data || data.length < 1000) break;
+    }
+  }
+  return out;
+}
+
 /** Active students that have at least one push subscription. */
 export async function getActiveSubscribedStudents() {
   const { data: subs, error: subsErr } = await supabaseAdmin

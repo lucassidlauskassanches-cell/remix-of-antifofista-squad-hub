@@ -1,3 +1,4 @@
+import { compressPhotoToJpeg } from "@/lib/plano/compress-photo";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
@@ -105,6 +106,18 @@ function FilePicker({
   );
 }
 
+function pickPhoto(set: (f: File | null) => void) {
+  return async (f: File | null) => {
+    if (!f) return set(null);
+    try {
+      set(await compressPhotoToJpeg(f));
+    } catch (e) {
+      set(null);
+      toast.error(e instanceof Error ? e.message : "Não consegui ler esta foto.");
+    }
+  };
+}
+
 export function GerarPlanoAcao({
   studentId,
   alunoNome,
@@ -151,7 +164,7 @@ export function GerarPlanoAcao({
     const path = `${studentId}/_acao_input/${slot}-${Date.now()}.${ext}`;
     const { error } = await supabase.storage
       .from("plans")
-      .upload(path, file, { contentType: file.type, upsert: true });
+      .upload(path, file, { contentType: slot === "anamnese" ? "application/pdf" : "image/jpeg", upsert: true });
     if (error) throw error;
     return path;
   }
@@ -268,7 +281,7 @@ export function GerarPlanoAcao({
           accept="image/*"
           file={frente}
           savedUrl={savedSigned?.frente ?? null}
-          onPick={setFrente}
+          onPick={pickPhoto(setFrente)}
           icon={<ImageIcon className="w-5 h-5" />}
         />
         <FilePicker
@@ -277,7 +290,7 @@ export function GerarPlanoAcao({
           accept="image/*"
           file={lado}
           savedUrl={savedSigned?.lado ?? null}
-          onPick={setLado}
+          onPick={pickPhoto(setLado)}
           icon={<ImageIcon className="w-5 h-5" />}
         />
         <FilePicker
@@ -286,7 +299,7 @@ export function GerarPlanoAcao({
           accept="image/*"
           file={costas}
           savedUrl={savedSigned?.costas ?? null}
-          onPick={setCostas}
+          onPick={pickPhoto(setCostas)}
           icon={<ImageIcon className="w-5 h-5" />}
         />
       </div>

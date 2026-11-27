@@ -23,7 +23,7 @@ function authed(request: Request) {
 async function runResponse() {
   const {
     getActiveSubscribedStudents,
-    getLatestWeightKg,
+    getLatestWeightsKg,
     sendOncePerDay,
     todayInSaoPaulo,
   } = await import("@/lib/push-notify.server");
@@ -31,10 +31,11 @@ async function runResponse() {
   const students = await getActiveSubscribedStudents();
   const { waterGoalMl } = await import("@/lib/registro-rules");
   const results = { total: students.length, sent: 0, skipped: 0, noGoal: 0 };
+  const weights = await getLatestWeightsKg(students.map((s) => s.id));
   await Promise.all(
     students.map(async (s) => {
       try {
-        const goalMl = waterGoalMl(s.initial_weight_kg, await getLatestWeightKg(s.id), s.water_ml_per_kg);
+        const goalMl = waterGoalMl(s.initial_weight_kg, weights.get(s.id) ?? null, s.water_ml_per_kg);
         if (!goalMl) {
           results.noGoal++;
           return;
