@@ -29,6 +29,13 @@
       "when": 1792708308388,
       "tag": "0003_registro_neutral_days_and_atomic_water",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795750997939,
+      "tag": "0004_restrict_ranking_and_protect_registration_fields",
+      "breakpoints": true
     }
   ]
 }

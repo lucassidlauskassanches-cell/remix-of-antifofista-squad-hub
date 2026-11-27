@@ -475,7 +475,8 @@ export const assignStudentTrainer = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
-    const { error } = await context.supabase
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
       .from("profiles")
       .update({ trainer_id: data.trainerId })
       .eq("id", data.studentId);
@@ -605,18 +606,22 @@ export const updateStudentProfile = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    await assertCanManageStudent(context, data.studentId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
+    const { isAdmin } = await assertCanManageStudent(context, data.studentId);
     // Fetch current email to decide whether to touch auth
-    const { data: current, error: curErr } = await supabaseAdmin
+    const { data: current, error: curErr } = await context.supabase
       .from("profiles")
       .select("email")
       .eq("id", data.studentId)
       .maybeSingle();
     if (curErr) throw new Error(curErr.message);
+    if (!current) throw new Error("Aluno não encontrado.");
+    const emailChanged = current.email.toLowerCase() !== data.email.toLowerCase();
+    if (emailChanged && !isAdmin) {
+      throw new Error("Apenas o admin pode alterar o e-mail de login.");
+    }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    if (current && current.email !== data.email) {
+    if (emailChanged) {
       const { error: authErr } = await supabaseAdmin.auth.admin.updateUserById(
         data.studentId,
         { email: data.email, email_confirm: true },
@@ -634,7 +639,7 @@ export const updateStudentProfile = createServerFn({ method: "POST" })
       .from("profiles")
       .update({
         full_name: data.full_name,
-        email: data.email,
+        email: emailChanged ? data.email : current.email,
         phone: data.phone ?? null,
       })
       .eq("id", data.studentId);

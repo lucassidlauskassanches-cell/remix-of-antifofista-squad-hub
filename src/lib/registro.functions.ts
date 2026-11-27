@@ -57,7 +57,8 @@ async function ensureDailyLog(
   logDate: string,
 ): Promise<string> {
   assertEditableDate(logDate);
-  const { error: insertError } = await supabase.from("daily_logs").upsert(
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { error: insertError } = await supabaseAdmin.from("daily_logs").upsert(
     { student_id: studentId, log_date: logDate },
     { onConflict: "student_id,log_date", ignoreDuplicates: true },
   );
@@ -79,6 +80,7 @@ async function recomputeScore(
         .from("daily_logs")
         .select("water_ml, trained, rest_day, log_date")
         .eq("id", logId)
+        .eq("student_id", studentId)
         .single(),
       supabase
         .from("meal_checks")
@@ -102,6 +104,8 @@ async function recomputeScore(
     if (result.error) throw new Error(result.error.message);
   }
   const log = logResult.data, meals = mealsResult.data, latestWeight = weightResult.data, profile = profileResult.data;
+  if (!log) throw new Error("Registro não encontrado");
+  assertEditableDate(log.log_date);
   const names = prescribedMealNames(dietResult.data?.data);
 
   // Water goal is anchored to the anamnese weight (initial_weight_kg) so that
@@ -123,7 +127,9 @@ async function recomputeScore(
     totalMeals: names.length,
     restDay: !!log?.rest_day,
   });
-  const { error } = await supabase.from("daily_logs").update({ daily_score: score }).eq("id", logId);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { error } = await supabaseAdmin.from("daily_logs").update({ daily_score: score })
+    .eq("id", logId).eq("student_id", studentId).eq("log_date", log.log_date);
   if (error) throw new Error(error.message);
   const day = await readRegistroDay(supabase, studentId, log.log_date);
   return { score, goal, weightKg, day };
@@ -202,7 +208,8 @@ async function reconcileStreak(
     shield_consumed_today: false,
   };
 
-  const { error: streakError } = await supabase.from("streaks").upsert(
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { error: streakError } = await supabaseAdmin.from("streaks").upsert(
     {
       student_id: studentId,
       current_streak: current,
@@ -585,7 +592,8 @@ export const saveStudentAnamnese = createServerFn({ method: "POST" })
       patch.initial_weight_kg = data.initial_weight_kg;
     if (data.water_ml_per_kg !== undefined)
       patch.water_ml_per_kg = data.water_ml_per_kg;
-    const { error } = await context.supabase
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
       .from("profiles")
       .update(patch)
       .eq("id", data.studentId);
@@ -624,11 +632,12 @@ export const ackMilestone = createServerFn({ method: "POST" })
     z.object({ milestone: z.number().int().min(1).max(3650) }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    await supabase
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
       .from("streaks")
       .update({ last_milestone: data.milestone })
-      .eq("student_id", userId);
+      .eq("student_id", context.userId);
+    if (error) throw new Error(error.message);
     return { ok: true };
   });
 
@@ -900,11 +909,7 @@ export const setNeutralDays = createServerFn({ method: "POST" })
         .upsert(rows.slice(offset, offset + 500), { onConflict: "student_id,log_date" });
       if (error) throw new Error(error.message);
     }
-    // Assigned trainers can schedule neutral days but cannot write streak rows via RLS.
-    // The privileged recalculation is only reached after the ownership/role check above.
-    if (studentId !== context.userId) {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      await reconcileStreak(supabaseAdmin, studentId);
-    } else await reconcileStreak(context.supabase, studentId);
+    // Reads stay under RLS; privileged streak writes follow the ownership/role check above.
+    await reconcileStreak(context.supabase, studentId);
     return { days: await readNeutralDays(context.supabase, studentId) };
   });

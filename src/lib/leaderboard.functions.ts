@@ -35,7 +35,6 @@ export const getTrainerLeaderboard = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => PeriodSchema.parse(input))
   .handler(async ({ data, context }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // authorize: must be admin
     const { data: roles, error: roleErr } = await context.supabase
       .from("user_roles")
@@ -45,6 +44,7 @@ export const getTrainerLeaderboard = createServerFn({ method: "GET" })
     if (!(roles ?? []).some((r) => r.role === "admin")) {
       throw new Error("Apenas administradores.");
     }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: rows, error } = await supabaseAdmin
       .rpc("get_trainer_leaderboard" as never, {
         _caller: context.userId,
