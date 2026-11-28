@@ -66,12 +66,12 @@ function AlunosList() {
         }}
       />
 
-      <div className="flex gap-1">
+      <div className="flex gap-1 flex-wrap">
         {([
-          ["todos", "Todos"],
-          ["ativos", "Ativos"],
-          ["inativos", "Inativos"],
-        ] as const).map(([k, label]) => (
+          ["todos", "Todos", (data?.inativos ?? 0) + (data?.ativos ?? 0)],
+          ["ativos", "Ativos", data?.ativos ?? 0],
+          ["inativos", "Inativos", data?.inativos ?? 0],
+        ] as const).map(([k, label, n]) => (
           <button
             key={k}
             type="button"
@@ -85,7 +85,16 @@ function AlunosList() {
                 : "border-border text-muted-foreground hover:text-foreground"
             }`}
           >
-            {label}
+            {label}{" "}
+            <span
+              className={
+                k === "inativos" && n > 0
+                  ? "text-destructive font-semibold"
+                  : "text-muted-foreground"
+              }
+            >
+              ({n})
+            </span>
           </button>
         ))}
       </div>

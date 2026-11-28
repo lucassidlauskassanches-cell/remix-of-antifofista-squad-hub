@@ -325,42 +325,83 @@ export const listStudents = createServerFn({ method: "POST" })
     const { isAdmin } = await assertTrainerOrAdmin(context);
     const from = (data.page - 1) * data.pageSize;
     const to = from + data.pageSize - 1;
-    let q = context.supabase
-      .from("profiles")
-      .select(
-        data.inatividade === "inativos"
-          ? "id,full_name,email,phone,active,created_at,trainer_id,student_inactivity!student_inactivity_student_id_fkey!inner(inativo_desde)"
-          : "id,full_name,email,phone,active,created_at,trainer_id,student_inactivity!student_inactivity_student_id_fkey(inativo_desde)",
-        { count: "exact" },
-      )
-      .order("full_name");
-    if (data.inatividade === "ativos") q = q.is("student_inactivity", null);
-    if (data.search) {
-      // Strip PostgREST filter delimiters to prevent injection into .or()
-      const sanitized = data.search.replace(/[,()*.\\"']/g, " ").trim();
-      if (sanitized) {
-        const s = `%${sanitized}%`;
-        q = q.or(`full_name.ilike.${s},email.ilike.${s}`);
-      }
-    }
-    if (isAdmin && data.trainerId) {
-      q = q.eq("trainer_id", data.trainerId);
-    } else if (!isAdmin) {
-      q = q.eq("trainer_id", context.userId);
-    } else {
+
+    // Alunos sem treinador: só o admin que está vendo "todos" precisa excluir a equipe.
+    let staffIds: string[] = [];
+    if (isAdmin && !data.trainerId) {
       const { data: staffRoles } = await context.supabase
         .from("user_roles")
         .select("user_id")
         .in("role", ["treinador", "admin"]);
-      const staffIds = Array.from(
+      staffIds = Array.from(
         new Set((staffRoles ?? []).map((r: any) => r.user_id)),
       );
-      if (staffIds.length) {
+    }
+
+    // Escopo da tela (busca + treinador dono), aplicado a lista e às contagens.
+    const applyScope = (q: any) => {
+      if (data.search) {
+        // Strip PostgREST filter delimiters to prevent injection into .or()
+        const sanitized = data.search.replace(/[,()*.\\"']/g, " ").trim();
+        if (sanitized) {
+          const s = `%${sanitized}%`;
+          q = q.or(`full_name.ilike.${s},email.ilike.${s}`);
+        }
+      }
+      if (isAdmin && data.trainerId) {
+        q = q.eq("trainer_id", data.trainerId);
+      } else if (!isAdmin) {
+        q = q.eq("trainer_id", context.userId);
+      } else if (staffIds.length) {
         q = q.not("id", "in", `("${staffIds.join('","')}")`);
       }
-    }
+      return q;
+    };
+
+    const inactInner =
+      "student_inactivity!student_inactivity_student_id_fkey!inner(inativo_desde)";
+    const inactLeft =
+      "student_inactivity!student_inactivity_student_id_fkey(inativo_desde)";
+    const headCount = async (q: any) => {
+      const { count, error } = await q;
+      if (error) throw new Error(error.message);
+      return count ?? 0;
+    };
+
+    let q = applyScope(
+      context.supabase
+        .from("profiles")
+        .select(
+          data.inatividade === "inativos"
+            ? `id,full_name,email,phone,active,created_at,trainer_id,${inactInner}`
+            : `id,full_name,email,phone,active,created_at,trainer_id,${inactLeft}`,
+          { count: "exact" },
+        )
+        .order("full_name"),
+    );
+    if (data.inatividade === "ativos") q = q.is("student_inactivity", null);
     const { data: rows, count, error } = await q.range(from, to);
     if (error) throw new Error(error.message);
+
+    // Quantidades fixas por aba: inativos e ativos dentro do mesmo escopo.
+    const [inativos, ativos] = await Promise.all([
+      headCount(
+        applyScope(
+          context.supabase
+            .from("profiles")
+            .select(`id,${inactInner}`, { count: "exact", head: true }),
+        ),
+      ),
+      headCount(
+        applyScope(
+          context.supabase
+            .from("profiles")
+            .select(`id,${inactLeft}`, { count: "exact", head: true })
+            .is("student_inactivity", null),
+        ),
+      ),
+    ]);
+
     return {
       rows: ((rows ?? []) as any[]).map(({ student_inactivity, ...r }) => {
         const inact = Array.isArray(student_inactivity) ? student_inactivity[0] : student_inactivity;
@@ -371,6 +412,8 @@ export const listStudents = createServerFn({ method: "POST" })
         };
       }),
       total: count ?? 0,
+      inativos,
+      ativos,
     };
   });
 

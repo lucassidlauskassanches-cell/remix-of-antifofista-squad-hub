@@ -181,20 +181,30 @@ function PainelTreinador() {
                   : "border-border text-muted-foreground hover:text-foreground"
               }`}
             >
-              Só inativos
+              Só inativos ({inativos.length})
             </button>
             {trainerSummary.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setTrainerFilter(t.id)}
+                title={`${t.inativos} inativo(s) de ${t.total} aluno(s)`}
                 className={`rounded-md border px-2 py-1 text-xs transition-colors ${
                   trainerFilter === t.id
                     ? "border-primary bg-primary/10 text-primary"
                     : "border-border text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {t.full_name}
+                {t.full_name}{" "}
+                <span
+                  className={
+                    t.inativos > 0
+                      ? "text-destructive font-semibold"
+                      : "text-muted-foreground"
+                  }
+                >
+                  ({t.inativos} inat.)
+                </span>
               </button>
             ))}
           </div>
@@ -253,9 +263,12 @@ function PainelTreinador() {
           <button
             key={f.key}
             type="button"
-            onClick={() => setFilter(f.key)}
+            onClick={() => {
+              setFilter(f.key);
+              setSoInativos(false);
+            }}
             className={`rounded-md border px-2 py-1 text-xs transition-colors ${
-              filter === f.key
+              filter === f.key && !soInativos
                 ? "border-primary bg-primary/10 text-primary"
                 : "border-border text-muted-foreground hover:text-foreground"
             }`}
@@ -263,6 +276,17 @@ function PainelTreinador() {
             {f.label}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setSoInativos((v) => !v)}
+          className={`rounded-md border px-2 py-1 text-xs transition-colors ${
+            soInativos
+              ? "border-destructive bg-destructive/10 text-destructive"
+              : "border-border text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          Inativos ({inativos.length})
+        </button>
       </div>
 
       {!soInativos && (
