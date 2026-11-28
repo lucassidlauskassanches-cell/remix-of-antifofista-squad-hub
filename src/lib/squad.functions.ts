@@ -413,6 +413,17 @@ export const getAdminOverview = createServerFn({ method: "GET" })
       return q;
     })).sort((a: any, b: any) => String(a.full_name ?? "").localeCompare(String(b.full_name ?? "")));
 
+    const inactRows = await fetchAll("student_id", () =>
+      context.supabase.from("student_inactivity").select("student_id,inativo_desde,motivo"),
+    );
+    const inactBy = new Map((inactRows ?? []).map((r: any) => [r.student_id, r]));
+    for (const s of students as any[]) {
+      const r: any = inactBy.get(s.id);
+      s.inativo = Boolean(r);
+      s.inativo_desde = r?.inativo_desde ?? null;
+      s.inativo_motivo = r?.motivo ?? null;
+    }
+
     const grouped = (trainers ?? []).map((t: any) => ({
       trainer: t,
       students: (students ?? []).filter((s: any) => s.trainer_id === t.id),

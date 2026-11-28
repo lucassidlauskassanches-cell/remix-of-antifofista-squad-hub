@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getAdminOverview } from "@/lib/squad.functions";
 import { getInactivityCounts } from "@/lib/crm.functions";
+import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Users, ShieldCheck } from "lucide-react";
 
@@ -32,6 +33,13 @@ function VisaoGeral() {
     queryKey: ["inactivity-counts"],
     queryFn: () => fetchCounts(),
   });
+  const [filtro, setFiltro] = useState<"todos" | "inativos">("todos");
+  const fmtData = (d: string | null) => (d ? d.split("-").reverse().join("/") : "");
+  const allInativos = data
+    ? [...data.trainers.flatMap(({ trainer, students }) =>
+        students.filter((s: any) => s.inativo).map((s: any) => ({ ...s, trainerName: trainer.full_name || trainer.email }))),
+       ...data.unassigned.filter((s: any) => s.inativo).map((s: any) => ({ ...s, trainerName: "Sem treinador" }))]
+    : [];
   const countBy = new Map((inact?.byTrainer ?? []).map((c) => [c.trainer_id, c]));
 
   return (
@@ -53,7 +61,48 @@ function VisaoGeral() {
 
       {isLoading && <p className="text-muted-foreground">Carregando...</p>}
 
-      {data?.trainers.map(({ trainer, students }) => (
+      {data && (
+        <div className="flex gap-2">
+          {(["todos", "inativos"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setFiltro(k)}
+              className={`tactical-heading text-xs px-3 py-1.5 rounded border ${filtro === k ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground"}`}
+            >
+              {k === "todos" ? "Todos os alunos" : `Só inativos (${allInativos.length})`}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {data && filtro === "inativos" && (
+        <Card className="p-4 space-y-2">
+          <p className="tactical-heading text-sm text-primary">
+            TODOS OS INATIVOS ({allInativos.length})
+          </p>
+          {allInativos.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Nenhum aluno inativo.</p>
+          ) : (
+            <ul className="space-y-1">
+              {allInativos.map((s: any) => (
+                <li key={s.id}>
+                  <Link to="/app/admin/alunos/$id" params={{ id: s.id }} className="block text-sm py-1 hover:text-primary">
+                    <span>{s.full_name || s.email}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {s.trainerName} · desde {fmtData(s.inativo_desde)}{s.inativo_motivo ? ` · ${s.inativo_motivo}` : ""}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      {data?.trainers.map(({ trainer, students: allStudents }) => {
+        const students = filtro === "inativos" ? allStudents.filter((s: any) => s.inativo) : allStudents;
+        return (
         <Card key={trainer.id} className="p-4 space-y-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-primary" />
@@ -74,7 +123,7 @@ function VisaoGeral() {
           </div>
           {students.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              Sem alunos vinculados.
+              {filtro === "inativos" ? "Nenhum aluno inativo." : "Sem alunos vinculados."}
             </p>
           ) : (
             <ul className="space-y-1">
@@ -85,7 +134,17 @@ function VisaoGeral() {
                     params={{ id: s.id }}
                     className="flex items-center justify-between text-sm py-1 hover:text-primary"
                   >
-                    <span>{s.full_name || s.email}</span>
+                    <span className="min-w-0">
+                      {s.full_name || s.email}
+                      {s.inativo && (
+                        <span className="block text-xs text-muted-foreground">
+                          desde {fmtData(s.inativo_desde)}{s.inativo_motivo ? ` · ${s.inativo_motivo}` : ""}
+                        </span>
+                      )}
+                    </span>
+                    {s.inativo && (
+                      <span className="text-xs text-destructive tactical-heading shrink-0">INATIVO</span>
+                    )}
                     {!s.active && (
                       <span className="text-xs text-muted-foreground tactical-heading">
                         CONTA DESATIVADA
@@ -97,9 +156,10 @@ function VisaoGeral() {
             </ul>
           )}
         </Card>
-      ))}
+        );
+      })}
 
-      {data && data.unassigned.length > 0 && (
+      {data && filtro === "todos" && data.unassigned.length > 0 && (
         <Card className="p-4 space-y-2 border-dashed">
           <p className="tactical-heading text-sm text-muted-foreground">
             SEM TREINADOR ({data.unassigned.length})
