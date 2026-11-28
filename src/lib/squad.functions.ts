@@ -315,6 +315,7 @@ const listStudentsInput = z.object({
   page: z.number().int().min(1).max(1000).default(1),
   pageSize: z.number().int().min(1).max(100).default(50),
   trainerId: z.string().uuid().optional(),
+  inatividade: z.enum(["todos", "ativos", "inativos"]).default("todos"),
 });
 
 export const listStudents = createServerFn({ method: "POST" })
@@ -326,10 +327,14 @@ export const listStudents = createServerFn({ method: "POST" })
     const to = from + data.pageSize - 1;
     let q = context.supabase
       .from("profiles")
-      .select("id,full_name,email,phone,active,created_at,trainer_id", {
-        count: "exact",
-      })
+      .select(
+        data.inatividade === "inativos"
+          ? "id,full_name,email,phone,active,created_at,trainer_id,student_inactivity!student_inactivity_student_id_fkey!inner(inativo_desde)"
+          : "id,full_name,email,phone,active,created_at,trainer_id,student_inactivity!student_inactivity_student_id_fkey(inativo_desde)",
+        { count: "exact" },
+      )
       .order("full_name");
+    if (data.inatividade === "ativos") q = q.is("student_inactivity", null);
     if (data.search) {
       // Strip PostgREST filter delimiters to prevent injection into .or()
       const sanitized = data.search.replace(/[,()*.\\"']/g, " ").trim();
@@ -354,8 +359,19 @@ export const listStudents = createServerFn({ method: "POST" })
         q = q.not("id", "in", `("${staffIds.join('","')}")`);
       }
     }
-    const { data: rows, count } = await q.range(from, to);
-    return { rows: rows ?? [], total: count ?? 0 };
+    const { data: rows, count, error } = await q.range(from, to);
+    if (error) throw new Error(error.message);
+    return {
+      rows: ((rows ?? []) as any[]).map(({ student_inactivity, ...r }) => {
+        const inact = Array.isArray(student_inactivity) ? student_inactivity[0] : student_inactivity;
+        return {
+          ...(r as { id: string; full_name: string; email: string; phone: string | null; active: boolean; created_at: string; trainer_id: string | null }),
+          inativo: Boolean(inact),
+          inativo_desde: (inact?.inativo_desde as string | undefined) ?? null,
+        };
+      }),
+      total: count ?? 0,
+    };
   });
 
 // ===== Admin: overview of trainers and their students =====

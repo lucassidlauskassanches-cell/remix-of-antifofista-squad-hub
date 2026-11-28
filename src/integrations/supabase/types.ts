@@ -795,6 +795,45 @@ export type Database = {
           },
         ]
       }
+      student_inactivity: {
+        Row: {
+          created_at: string
+          inativo_desde: string
+          marcado_por: string | null
+          motivo: string | null
+          student_id: string
+        }
+        Insert: {
+          created_at?: string
+          inativo_desde: string
+          marcado_por?: string | null
+          motivo?: string | null
+          student_id: string
+        }
+        Update: {
+          created_at?: string
+          inativo_desde?: string
+          marcado_por?: string | null
+          motivo?: string | null
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_inactivity_marcado_por_fkey"
+            columns: ["marcado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_inactivity_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       student_notes: {
         Row: {
           anexo_url: string | null
@@ -999,6 +1038,14 @@ export type Database = {
       add_registro_water: {
         Args: { p_delta: number; p_log_id: string }
         Returns: undefined
+      }
+      get_inactivity_counts: {
+        Args: never
+        Returns: {
+          inactive_students: number
+          total_students: number
+          trainer_id: string
+        }[]
       }
       get_last_real_activity: {
         Args: { _student_ids: string[] }

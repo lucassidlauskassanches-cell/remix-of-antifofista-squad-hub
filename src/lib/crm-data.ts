@@ -174,3 +174,44 @@ export function buildPanelRow(
     urgencia: urgencia(alerts),
   };
 }
+
+// ===== Inatividade (marcação interna do treinador; nunca exposta ao aluno) =====
+export type Inactivity = { inativo_desde: string; motivo: string | null };
+
+/** Aluno inativo voltou a registrar quando há atividade real DEPOIS de inativo_desde. */
+export function voltouARegistrar(inativoDesde: string | null, lastActivity: string | null): boolean {
+  return Boolean(inativoDesde && lastActivity && lastActivity > inativoDesde);
+}
+
+/** Aplica a inatividade a uma linha do painel: sem urgência nem alertas automáticos. */
+export function applyInactivity<T extends PanelRow>(row: T, inact: Inactivity | null) {
+  if (!inact) return { ...row, inativo: false, inativo_desde: null, motivo: null, voltouARegistrar: false };
+  return {
+    ...row,
+    alerts: [],
+    urgencia: 0,
+    inativo: true,
+    inativo_desde: inact.inativo_desde,
+    motivo: inact.motivo,
+    voltouARegistrar: voltouARegistrar(inact.inativo_desde, row.lastActivity),
+  };
+}
+
+export type InactivityCount = { trainer_id: string; total: number; inativos: number; pct: number };
+
+export function summarizeInactivity(
+  rows: { trainer_id: string | null; total_students: number | string; inactive_students: number | string }[],
+): { byTrainer: InactivityCount[]; totalInativos: number; totalAlunos: number } {
+  const byTrainer = rows
+    .filter((r) => r.trainer_id)
+    .map((r) => {
+      const total = Number(r.total_students) || 0;
+      const inativos = Number(r.inactive_students) || 0;
+      return { trainer_id: r.trainer_id as string, total, inativos, pct: total ? Math.round((inativos / total) * 100) : 0 };
+    });
+  return {
+    byTrainer,
+    totalInativos: byTrainer.reduce((s, r) => s + r.inativos, 0),
+    totalAlunos: byTrainer.reduce((s, r) => s + r.total, 0),
+  };
+}

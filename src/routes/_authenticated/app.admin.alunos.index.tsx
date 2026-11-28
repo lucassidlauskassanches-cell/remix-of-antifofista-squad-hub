@@ -24,11 +24,12 @@ function AlunosList() {
   const fetch = useServerFn(listStudents);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [inatividade, setInatividade] = useState<"todos" | "ativos" | "inativos">("todos");
   const pageSize = 25;
 
   const { data, isLoading } = useQuery({
-    queryKey: ["students", search, page],
-    queryFn: () => fetch({ data: { search, page, pageSize } }),
+    queryKey: ["students", search, page, inatividade],
+    queryFn: () => fetch({ data: { search, page, pageSize, inatividade } }),
   });
 
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize));
@@ -65,6 +66,30 @@ function AlunosList() {
         }}
       />
 
+      <div className="flex gap-1">
+        {([
+          ["todos", "Todos"],
+          ["ativos", "Ativos"],
+          ["inativos", "Inativos"],
+        ] as const).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => {
+              setInatividade(k);
+              setPage(1);
+            }}
+            className={`rounded-md border px-2 py-1 text-xs transition-colors ${
+              inatividade === k
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       <div className="space-y-2">
         {isLoading && <p className="text-muted-foreground">Carregando...</p>}
         {data?.rows.map((s) => (
@@ -80,11 +105,18 @@ function AlunosList() {
                   <p className="font-medium">{s.full_name || "(sem nome)"}</p>
                   <p className="text-xs text-muted-foreground">{s.email}</p>
                 </div>
-                {!s.active && (
-                  <span className="text-xs text-destructive tactical-heading">
-                    INATIVO
-                  </span>
-                )}
+                <div className="flex gap-1 shrink-0">
+                  {s.inativo && (
+                    <span className="text-xs text-destructive tactical-heading">
+                      INATIVO
+                    </span>
+                  )}
+                  {!s.active && (
+                    <span className="text-xs text-muted-foreground tactical-heading">
+                      CONTA DESATIVADA
+                    </span>
+                  )}
+                </div>
               </div>
             </Card>
           </Link>

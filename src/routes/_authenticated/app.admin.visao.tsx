@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getAdminOverview } from "@/lib/squad.functions";
+import { getInactivityCounts } from "@/lib/crm.functions";
 import { Card } from "@/components/ui/card";
 import { Users, ShieldCheck } from "lucide-react";
 
@@ -26,6 +27,12 @@ function VisaoGeral() {
     queryKey: ["admin-overview"],
     queryFn: () => fetchOverview(),
   });
+  const fetchCounts = useServerFn(getInactivityCounts);
+  const { data: inact } = useQuery({
+    queryKey: ["inactivity-counts"],
+    queryFn: () => fetchCounts(),
+  });
+  const countBy = new Map((inact?.byTrainer ?? []).map((c) => [c.trainer_id, c]));
 
   return (
     <div className="space-y-5">
@@ -39,6 +46,7 @@ function VisaoGeral() {
         {data && (
           <p className="text-xs text-muted-foreground mt-1">
             {data.totalStudents} aluno(s) no total
+            {inact ? ` · ${inact.totalInativos} inativo(s)` : ""}
           </p>
         )}
       </div>
@@ -55,8 +63,13 @@ function VisaoGeral() {
               </p>
               <p className="text-xs text-muted-foreground">{trainer.email}</p>
             </div>
-            <span className="tactical-heading text-xs text-primary">
-              {students.length}
+            <span className="tactical-heading text-xs text-primary text-right">
+              {(() => {
+                const c = countBy.get(trainer.id);
+                return c
+                  ? `${c.total} alunos · ${c.inativos} inativos (${c.pct}%)`
+                  : `${students.length} alunos · 0 inativos (0%)`;
+              })()}
             </span>
           </div>
           {students.length === 0 ? (
@@ -74,8 +87,8 @@ function VisaoGeral() {
                   >
                     <span>{s.full_name || s.email}</span>
                     {!s.active && (
-                      <span className="text-xs text-destructive tactical-heading">
-                        INATIVO
+                      <span className="text-xs text-muted-foreground tactical-heading">
+                        CONTA DESATIVADA
                       </span>
                     )}
                   </Link>

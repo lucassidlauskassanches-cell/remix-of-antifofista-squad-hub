@@ -10,6 +10,8 @@ import {
   crmRoles,
   fetchAll,
   maxIso,
+  applyInactivity,
+  summarizeInactivity,
   type PanelRow,
 } from "@/lib/crm-data";
 import { computeAlerts } from "@/lib/crm-alerts";
@@ -73,10 +75,10 @@ export const getTrainerPanel = createServerFn({ method: "GET" })
       .sort((a, b) => a.full_name.localeCompare(b.full_name));
 
     if (!ids.length)
-      return { rows: [] as PanelRow[], today, isAdmin: Boolean(isAdmin), trainers: trainersList };
+      return { rows: [] as ReturnType<typeof applyInactivity>[], today, isAdmin: Boolean(isAdmin), trainers: trainersList };
 
 
-    const [logs, weights, crms, noteDates, streaks, structured, trainingPlans, diets, neutrals] =
+    const [logs, weights, crms, noteDates, streaks, structured, trainingPlans, diets, neutrals, inactivity] =
       await Promise.all([
         fetchAll("id", () =>
           supabase
@@ -114,7 +116,11 @@ export const getTrainerPanel = createServerFn({ method: "GET" })
             .eq("enabled", true)
             .gte("log_date", since7),
         ),
+        fetchAll("student_id", () =>
+          supabase.from("student_inactivity").select("student_id,inativo_desde,motivo"),
+        ),
       ]);
+    const inactBy = new Map((inactivity as any[]).map((i) => [i.student_id as string, i]));
 
     const logsBy = groupBy(logs as any[], (l) => l.student_id);
     const neutralBy = groupBy(neutrals as any[], (n) => n.student_id);
@@ -129,7 +135,7 @@ export const getTrainerPanel = createServerFn({ method: "GET" })
       ...(diets as any[]).map((p) => p.student_id),
     ]);
 
-    const rows: PanelRow[] = (students ?? []).map((s: any) => {
+    const rows = (students ?? []).map((s: any) => {
       const myLogs = logsBy.get(s.id) ?? [];
       const lastLog = myLogs
         .filter(isRealActivity)
@@ -140,7 +146,7 @@ export const getTrainerPanel = createServerFn({ method: "GET" })
         since7,
         today,
       );
-      return {
+      const row: PanelRow = {
         ...buildPanelRow(
           { id: s.id, full_name: s.full_name, email: s.email },
           {
@@ -156,6 +162,7 @@ export const getTrainerPanel = createServerFn({ method: "GET" })
         trainer_id: (s.trainer_id as string | null) ?? null,
         trainer_name: s.trainer_id ? (trainerNames.get(s.trainer_id) ?? null) : null,
       };
+      return applyInactivity(row, inactBy.get(s.id) ?? null);
     });
 
     rows.sort((a, b) => b.urgencia - a.urgencia || a.full_name.localeCompare(b.full_name));
@@ -193,6 +200,7 @@ export const getStudentBordo = createServerFn({ method: "POST" })
       { data: structured },
       { data: trainingPlan },
       { data: diet },
+      { data: inactivity },
     ] = await Promise.all([
       supabase.from("student_crm").select("*").eq("student_id", studentId).maybeSingle(),
       supabase
@@ -243,6 +251,11 @@ export const getStudentBordo = createServerFn({ method: "POST" })
         .select("student_id")
         .eq("student_id", studentId)
         .maybeSingle(),
+      supabase
+        .from("student_inactivity")
+        .select("inativo_desde,motivo")
+        .eq("student_id", studentId)
+        .maybeSingle(),
     ]);
 
     const allLogs = (logs ?? []) as any[];
@@ -279,7 +292,8 @@ export const getStudentBordo = createServerFn({ method: "POST" })
       today,
       crm: crm ?? null,
       notes: notes ?? [],
-      alerts,
+      inatividade: (inactivity as { inativo_desde: string; motivo: string | null } | null) ?? null,
+      alerts: inactivity ? [] : alerts,
       resumo: {
         streak: Number(streak?.current_streak ?? 0) || 0,
         longest: Number(streak?.longest_streak ?? 0) || 0,
@@ -377,4 +391,67 @@ export const deleteStudentNote = createServerFn({ method: "POST" })
       .eq("student_id", data.studentId);
     if (error) throw new Error(error.message);
     return { ok: true };
+  });
+
+export const setStudentInactive = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        studentId: z.string().uuid(),
+        inativo: z.boolean(),
+        motivo: z.string().trim().max(500).optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await crmAssertStudent(context, data.studentId);
+    const { supabase, userId } = context;
+    const today = todayInBrasilia();
+    const motivo = data.motivo?.trim() || null;
+    if (data.inativo) {
+      // Sem UPDATE na tabela: remarcar = apagar e inserir de novo.
+      const { error: delErr } = await supabase
+        .from("student_inactivity")
+        .delete()
+        .eq("student_id", data.studentId);
+      if (delErr) throw new Error(delErr.message);
+      const { error } = await supabase.from("student_inactivity").insert({
+        student_id: data.studentId,
+        inativo_desde: today,
+        motivo,
+        marcado_por: userId,
+      });
+      if (error) throw new Error(error.message);
+    } else {
+      const { error } = await supabase
+        .from("student_inactivity")
+        .delete()
+        .eq("student_id", data.studentId);
+      if (error) throw new Error(error.message);
+    }
+    const texto = data.inativo
+      ? `Marcado como INATIVO — motivo: ${motivo ?? "não informado"}`
+      : "Reativado";
+    const { error: noteErr } = await supabase.from("student_notes").insert({
+      student_id: data.studentId,
+      trainer_id: userId,
+      categoria: "geral",
+      texto,
+      data: today,
+    } as any);
+    if (noteErr) throw new Error(noteErr.message);
+    return { ok: true, inativo: data.inativo, inativo_desde: data.inativo ? today : null };
+  });
+
+/** Contagem de inativos por treinador, feita no banco (COUNT ... GROUP BY). Só admin. */
+export const getInactivityCounts = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { isAdmin } = await crmRoles(context);
+    if (!isAdmin) throw new Error("Apenas administradores.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.rpc("get_inactivity_counts" as never);
+    if (error) throw new Error(error.message);
+    return summarizeInactivity((data ?? []) as any[]);
   });

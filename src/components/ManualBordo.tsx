@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { NeutralDaysControl } from "@/components/NeutralDaysControl";
+import { InactivityControl } from "@/components/InactivityControl";
 import {
   Select,
   SelectContent,
@@ -68,6 +69,11 @@ export function ManualBordo({ studentId }: { studentId: string }) {
 
   return (
     <div className="space-y-4">
+      <InactivityControl
+        studentId={studentId}
+        inatividade={data.inatividade}
+        onSaved={invalidate}
+      />
       {data.alerts.length > 0 && (
         <Card className="p-3 space-y-2 border-primary/40">
           <p className="tactical-heading text-xs text-primary">ALERTAS</p>

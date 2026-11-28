@@ -9,6 +9,7 @@ import {
   updateTrainerAccount,
 } from "@/lib/squad.functions";
 import { getMyContext } from "@/lib/access.functions";
+import { getInactivityCounts } from "@/lib/crm.functions";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -49,6 +50,20 @@ function TrainersPage() {
     queryFn: () => fetchList(),
     enabled: !!ctx?.isAdmin,
   });
+  const fetchCounts = useServerFn(getInactivityCounts);
+  const { data: inact } = useQuery({
+    queryKey: ["inactivity-counts"],
+    queryFn: () => fetchCounts(),
+    enabled: !!ctx?.isAdmin,
+  });
+  const [sortBy, setSortBy] = useState<"nome" | "inativos">("nome");
+  const countBy = new Map((inact?.byTrainer ?? []).map((c) => [c.trainer_id, c]));
+  const sortedRows = [...(data?.rows ?? [])].sort((a: any, b: any) =>
+    sortBy === "inativos"
+      ? (countBy.get(b.id)?.inativos ?? 0) - (countBy.get(a.id)?.inativos ?? 0) ||
+        (countBy.get(b.id)?.pct ?? 0) - (countBy.get(a.id)?.pct ?? 0)
+      : String(a.full_name ?? "").localeCompare(String(b.full_name ?? "")),
+  );
 
   const [form, setForm] = useState({
     full_name: "",
@@ -161,16 +176,39 @@ function TrainersPage() {
       </Card>
 
       <div className="space-y-2">
-        <p className="tactical-heading text-sm text-muted-foreground">
-          EQUIPE ATUAL
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="tactical-heading text-sm text-muted-foreground">EQUIPE ATUAL</p>
+          <div className="flex gap-1">
+            {(["nome", "inativos"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setSortBy(k)}
+                className={`rounded-md border px-2 py-1 text-xs ${
+                  sortBy === k
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border text-muted-foreground"
+                }`}
+              >
+                {k === "nome" ? "Ordenar: Nome" : "Ordenar: Inativos"}
+              </button>
+            ))}
+          </div>
+        </div>
         {isLoading && <p className="text-muted-foreground">Carregando...</p>}
-        {data?.rows.map((t: any) => (
+        {sortedRows.map((t: any) => (
           <Card key={t.id} className="p-3 space-y-3">
             <div className="flex items-center justify-between">
               <div>
                 <p className="font-medium">{t.full_name || "(sem nome)"}</p>
                 <p className="text-xs text-muted-foreground">{t.email}</p>
+                <p className="text-xs text-muted-foreground">
+                  Inativos:{" "}
+                  <span className="text-destructive font-semibold">
+                    {countBy.get(t.id)?.inativos ?? 0}
+                  </span>{" "}
+                  ({countBy.get(t.id)?.pct ?? 0}%) de {countBy.get(t.id)?.total ?? 0} alunos
+                </p>
               </div>
               <div className="flex items-center gap-1">
                 <Button

@@ -58,8 +58,11 @@ function PainelTreinador() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKey>("todos");
   const [trainerFilter, setTrainerFilter] = useState<string>("all");
+  const [soInativos, setSoInativos] = useState(false);
+  const [inativosOpen, setInativosOpen] = useState(false);
 
-  const allRows = data?.rows ?? [];
+  const everyRow = data?.rows ?? [];
+  const allRows = useMemo(() => everyRow.filter((r) => !r.inativo), [everyRow]);
   const today = data?.today ?? "";
   const isAdmin = data?.isAdmin ?? false;
   const trainers = data?.trainers ?? [];
@@ -93,16 +96,17 @@ function PainelTreinador() {
       id: t.id,
       full_name: t.full_name,
       ...countsOf(allRows.filter((r) => r.trainer_id === t.id)),
+      inativos: everyRow.filter((r) => r.inativo && r.trainer_id === t.id).length,
     }));
     const orphans = allRows.filter((r) => !r.trainer_id);
     if (orphans.length) {
-      groups.push({ id: "none", full_name: "Sem treinador", ...countsOf(orphans) });
+      groups.push({ id: "none", full_name: "Sem treinador", ...countsOf(orphans), inativos: everyRow.filter((r) => r.inativo && !r.trainer_id).length });
     }
     return groups.sort(
       (a, b) =>
         b.responder + b.checkin + b.sumidos - (a.responder + a.checkin + a.sumidos),
     );
-  }, [allRows, trainers, isAdmin]);
+  }, [allRows, everyRow, trainers, isAdmin]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -112,6 +116,18 @@ function PainelTreinador() {
       return r.alerts.some((a) => a.key === filter);
     });
   }, [rows, search, filter]);
+
+  const inativos = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return everyRow.filter(
+      (r) =>
+        r.inativo &&
+        (trainerFilter === "all" ||
+          (trainerFilter === "none" ? !r.trainer_id : r.trainer_id === trainerFilter)) &&
+        (!q || `${r.full_name} ${r.email}`.toLowerCase().includes(q)),
+    );
+  }, [everyRow, search, trainerFilter]);
+  const showInativos = soInativos || inativosOpen;
 
   if (isPending) return <p className="text-sm text-muted-foreground">Carregando painel...</p>;
   if (error)
@@ -156,6 +172,17 @@ function PainelTreinador() {
             >
               Todos os treinadores
             </button>
+            <button
+              type="button"
+              onClick={() => setSoInativos((v) => !v)}
+              className={`rounded-md border px-2 py-1 text-xs transition-colors ${
+                soInativos
+                  ? "border-destructive bg-destructive/10 text-destructive"
+                  : "border-border text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Só inativos
+            </button>
             {trainerSummary.map((t) => (
               <button
                 key={t.id}
@@ -190,6 +217,7 @@ function PainelTreinador() {
                   {t.full_name}{" "}
                   <span className="text-[11px] font-normal text-muted-foreground">
                     · {t.total} aluno(s)
+                    {t.inativos > 0 ? ` · ${t.inativos} inativo(s)` : ""}
                   </span>
                 </p>
                 <p className="text-[11px] text-muted-foreground">
@@ -237,6 +265,7 @@ function PainelTreinador() {
         ))}
       </div>
 
+      {!soInativos && (
       <div className="space-y-2">
         {visible.length === 0 && (
           <p className="text-sm text-muted-foreground">Nenhum aluno neste filtro.</p>
@@ -310,6 +339,47 @@ function PainelTreinador() {
           );
         })}
       </div>
+      )}
+
+      <Card className="p-3 space-y-2">
+        <button
+          type="button"
+          onClick={() => setInativosOpen((v) => !v)}
+          className="w-full flex items-center justify-between tactical-heading text-xs text-muted-foreground"
+        >
+          <span>INATIVOS ({inativos.length})</span>
+          <span>{showInativos ? "▲" : "▼"}</span>
+        </button>
+        {showInativos && (
+          <div className="space-y-2">
+            {inativos.length === 0 && (
+              <p className="text-xs text-muted-foreground">Nenhum aluno inativo.</p>
+            )}
+            {inativos.map((r) => (
+              <Link
+                key={r.id}
+                to="/app/admin/alunos/$id"
+                params={{ id: r.id }}
+                className="block rounded-md border border-border px-2 py-2 hover:border-primary/60"
+              >
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                  <p className="text-sm font-semibold truncate min-w-0">{r.full_name}</p>
+                  {r.voltouARegistrar && (
+                    <span className="shrink-0 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary tactical-heading">
+                      VOLTOU A REGISTRAR
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Desde {r.inativo_desde ? `${r.inativo_desde.slice(8, 10)}/${r.inativo_desde.slice(5, 7)}/${r.inativo_desde.slice(0, 4)}` : "—"}
+                  {r.motivo ? ` · ${r.motivo}` : ""}
+                  {isAdmin ? ` · ${r.trainer_name ?? "sem treinador"}` : ""}
+                </p>
+              </Link>
+            ))}
+          </div>
+        )}
+      </Card>
     </div>
   );
 }
