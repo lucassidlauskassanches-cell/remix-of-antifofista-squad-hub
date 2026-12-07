@@ -503,6 +503,58 @@ export type Database = {
           },
         ]
       }
+      plan_correction_log: {
+        Row: {
+          acao: string
+          aluno_id: string
+          aplicado_em: string
+          aplicado_por: string | null
+          id: string
+          nome: string | null
+          plano_antes: string | null
+          plano_depois: string | null
+          run_id: string
+          status: string
+          treinador: string | null
+          valor_antes: string | null
+          valor_correto: string | null
+          valor_depois: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          acao: string
+          aluno_id: string
+          aplicado_em?: string
+          aplicado_por?: string | null
+          id?: string
+          nome?: string | null
+          plano_antes?: string | null
+          plano_depois?: string | null
+          run_id: string
+          status: string
+          treinador?: string | null
+          valor_antes?: string | null
+          valor_correto?: string | null
+          valor_depois?: string | null
+        }
+        Update: {
+          acao?: string
+          aluno_id?: string
+          aplicado_em?: string
+          aplicado_por?: string | null
+          id?: string
+          nome?: string | null
+          plano_antes?: string | null
+          plano_depois?: string | null
+          run_id?: string
+          status?: string
+          treinador?: string | null
+          valor_antes?: string | null
+          valor_correto?: string | null
+          valor_depois?: string | null
+        }
+        Relationships: []
+      }
       plan_import_batches: {
         Row: {
           arquivo: string

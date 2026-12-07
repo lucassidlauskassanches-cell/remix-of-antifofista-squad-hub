@@ -37,6 +37,7 @@ import { Route as ApiPublicCronReengagementRouteImport } from './routes/api/publ
 import { Route as ApiPublicCronWaterGapRouteImport } from './routes/api/public/cron/water-gap'
 import { Route as AuthenticatedAppAdminAlunosIndexRouteImport } from './routes/_authenticated/app.admin.alunos.index'
 import { Route as AuthenticatedAppAdminAlunosIdRouteImport } from './routes/_authenticated/app.admin.alunos.$id'
+import { Route as AuthenticatedAppAdminAlunosCorrecoesRouteImport } from './routes/_authenticated/app.admin.alunos.correcoes'
 import { Route as AuthenticatedAppAdminAlunosImportarRouteImport } from './routes/_authenticated/app.admin.alunos.importar'
 import { Route as AuthenticatedAppAdminAlunosNovoRouteImport } from './routes/_authenticated/app.admin.alunos.novo'
 
@@ -195,6 +196,12 @@ const AuthenticatedAppAdminAlunosIdRoute =
     path: '/$id',
     getParentRoute: () => AuthenticatedAppAdminAlunosRoute,
   } as any)
+const AuthenticatedAppAdminAlunosCorrecoesRoute =
+  AuthenticatedAppAdminAlunosCorrecoesRouteImport.update({
+    id: '/correcoes',
+    path: '/correcoes',
+    getParentRoute: () => AuthenticatedAppAdminAlunosRoute,
+  } as any)
 const AuthenticatedAppAdminAlunosImportarRoute =
   AuthenticatedAppAdminAlunosImportarRouteImport.update({
     id: '/importar',
@@ -235,6 +242,7 @@ export interface FileRoutesByFullPath {
   '/app/nutricional/': typeof AuthenticatedAppNutricionalIndexRoute
   '/app/treino/': typeof AuthenticatedAppTreinoIndexRoute
   '/app/admin/alunos/$id': typeof AuthenticatedAppAdminAlunosIdRoute
+  '/app/admin/alunos/correcoes': typeof AuthenticatedAppAdminAlunosCorrecoesRoute
   '/app/admin/alunos/importar': typeof AuthenticatedAppAdminAlunosImportarRoute
   '/app/admin/alunos/novo': typeof AuthenticatedAppAdminAlunosNovoRoute
   '/app/admin/alunos/': typeof AuthenticatedAppAdminAlunosIndexRoute
@@ -262,6 +270,7 @@ export interface FileRoutesByTo {
   '/app/nutricional': typeof AuthenticatedAppNutricionalIndexRoute
   '/app/treino': typeof AuthenticatedAppTreinoIndexRoute
   '/app/admin/alunos/$id': typeof AuthenticatedAppAdminAlunosIdRoute
+  '/app/admin/alunos/correcoes': typeof AuthenticatedAppAdminAlunosCorrecoesRoute
   '/app/admin/alunos/importar': typeof AuthenticatedAppAdminAlunosImportarRoute
   '/app/admin/alunos/novo': typeof AuthenticatedAppAdminAlunosNovoRoute
   '/app/admin/alunos': typeof AuthenticatedAppAdminAlunosIndexRoute
@@ -295,6 +304,7 @@ export interface FileRoutesById {
   '/_authenticated/app/nutricional/': typeof AuthenticatedAppNutricionalIndexRoute
   '/_authenticated/app/treino/': typeof AuthenticatedAppTreinoIndexRoute
   '/_authenticated/app/admin/alunos/$id': typeof AuthenticatedAppAdminAlunosIdRoute
+  '/_authenticated/app/admin/alunos/correcoes': typeof AuthenticatedAppAdminAlunosCorrecoesRoute
   '/_authenticated/app/admin/alunos/importar': typeof AuthenticatedAppAdminAlunosImportarRoute
   '/_authenticated/app/admin/alunos/novo': typeof AuthenticatedAppAdminAlunosNovoRoute
   '/_authenticated/app/admin/alunos/': typeof AuthenticatedAppAdminAlunosIndexRoute
@@ -328,6 +338,7 @@ export interface FileRouteTypes {
     | '/app/nutricional/'
     | '/app/treino/'
     | '/app/admin/alunos/$id'
+    | '/app/admin/alunos/correcoes'
     | '/app/admin/alunos/importar'
     | '/app/admin/alunos/novo'
     | '/app/admin/alunos/'
@@ -355,6 +366,7 @@ export interface FileRouteTypes {
     | '/app/nutricional'
     | '/app/treino'
     | '/app/admin/alunos/$id'
+    | '/app/admin/alunos/correcoes'
     | '/app/admin/alunos/importar'
     | '/app/admin/alunos/novo'
     | '/app/admin/alunos'
@@ -387,6 +399,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/nutricional/'
     | '/_authenticated/app/treino/'
     | '/_authenticated/app/admin/alunos/$id'
+    | '/_authenticated/app/admin/alunos/correcoes'
     | '/_authenticated/app/admin/alunos/importar'
     | '/_authenticated/app/admin/alunos/novo'
     | '/_authenticated/app/admin/alunos/'
@@ -600,6 +613,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppAdminAlunosIdRouteImport
       parentRoute: typeof AuthenticatedAppAdminAlunosRoute
     }
+    '/_authenticated/app/admin/alunos/correcoes': {
+      id: '/_authenticated/app/admin/alunos/correcoes'
+      path: '/correcoes'
+      fullPath: '/app/admin/alunos/correcoes'
+      preLoaderRoute: typeof AuthenticatedAppAdminAlunosCorrecoesRouteImport
+      parentRoute: typeof AuthenticatedAppAdminAlunosRoute
+    }
     '/_authenticated/app/admin/alunos/importar': {
       id: '/_authenticated/app/admin/alunos/importar'
       path: '/importar'
@@ -654,6 +674,7 @@ const AuthenticatedAppTreinoRouteWithChildren =
 
 interface AuthenticatedAppAdminAlunosRouteChildren {
   AuthenticatedAppAdminAlunosIdRoute: typeof AuthenticatedAppAdminAlunosIdRoute
+  AuthenticatedAppAdminAlunosCorrecoesRoute: typeof AuthenticatedAppAdminAlunosCorrecoesRoute
   AuthenticatedAppAdminAlunosImportarRoute: typeof AuthenticatedAppAdminAlunosImportarRoute
   AuthenticatedAppAdminAlunosNovoRoute: typeof AuthenticatedAppAdminAlunosNovoRoute
   AuthenticatedAppAdminAlunosIndexRoute: typeof AuthenticatedAppAdminAlunosIndexRoute
@@ -662,6 +683,8 @@ interface AuthenticatedAppAdminAlunosRouteChildren {
 const AuthenticatedAppAdminAlunosRouteChildren: AuthenticatedAppAdminAlunosRouteChildren =
   {
     AuthenticatedAppAdminAlunosIdRoute: AuthenticatedAppAdminAlunosIdRoute,
+    AuthenticatedAppAdminAlunosCorrecoesRoute:
+      AuthenticatedAppAdminAlunosCorrecoesRoute,
     AuthenticatedAppAdminAlunosImportarRoute:
       AuthenticatedAppAdminAlunosImportarRoute,
     AuthenticatedAppAdminAlunosNovoRoute: AuthenticatedAppAdminAlunosNovoRoute,

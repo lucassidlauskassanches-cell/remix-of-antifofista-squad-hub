@@ -67,6 +67,13 @@ function AlunosList() {
               </Link>
             </Button>
           )}
+          {context?.isAdmin && (
+            <Button asChild variant="outline" className="tactical-heading text-xs">
+              <Link to="/app/admin/alunos/correcoes">
+                <CalendarClock className="w-4 h-4 mr-1" /> CORREÇÕES DE VENCIMENTO
+              </Link>
+            </Button>
+          )}
           <Button asChild variant="outline" className="tactical-heading text-xs">
             <Link to="/app/admin/galeria"><Video className="w-4 h-4 mr-1" /> GALERIA</Link>
           </Button>
