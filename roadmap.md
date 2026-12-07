@@ -14,3 +14,7 @@
 - [x] Executar testes de handlers sem transporte de server functions.
 - [x] Consultar apenas o último peso de cada aluno nas notificações.
 - [x] Atualizar SheetJS e validar importação de treino/dieta; executar vitest completo.
+- [ ] Criar vencimentos, importação conservadora e permissões por papel.
+- [ ] Exibir situação e edição para admin, treinador e aluno.
+- [ ] Testar cruzamento, segurança, build e fluxo de importação.
+- [ ] Importar a planilha enviada e aplicar somente as associações de alta confiança autorizadas.
