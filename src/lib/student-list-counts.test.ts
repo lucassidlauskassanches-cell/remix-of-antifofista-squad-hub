@@ -30,6 +30,7 @@ type Db = {
   profiles: Student[];
   roles: Record<string, string[]>;
   inactivity: { student_id: string; inativo_desde: string }[];
+  plans: { student_id: string; plano: string; vencimento: string }[];
 };
 
 /** Mini banco: aplica escopo (busca, treinador dono, exclusão da equipe) e o join de inatividade. */
@@ -74,6 +75,10 @@ function makeCtx(db: Db, userId: string) {
         return { data: rows.map((r) => (cols.includes("role") ? { role: r.role } : { user_id: r.user_id })), error: null };
       }
 
+      if (table === "student_inactivity") {
+        return { data: db.inactivity.map((row) => ({ ...row })), error: null };
+      }
+
       // profiles
       const inner = cols.includes("!inner(");
       let rows = db.profiles.map((p) => ({ ...p }));
@@ -108,7 +113,29 @@ function makeCtx(db: Db, userId: string) {
 
     return q;
   };
-  return { supabase: { from }, userId };
+  const rpc = (name: string) => {
+    const run = () => {
+      if (name !== "get_managed_student_plans") return { data: null, error: { message: "RPC desconhecida" } };
+      const isAdmin = db.roles[userId]?.includes("admin");
+      const isTrainer = db.roles[userId]?.includes("treinador");
+      if (!isAdmin && !isTrainer) return { data: null, error: { message: "Forbidden" } };
+      const rows = db.profiles
+        .filter((profile) => !db.roles[profile.id]?.some((role) => role === "admin" || role === "treinador"))
+        .filter((profile) => isAdmin || profile.trainer_id === userId)
+        .map((profile) => {
+          const plan = db.plans.find((row) => row.student_id === profile.id);
+          return { student_id: profile.id, plano: plan?.plano ?? null, vencimento: plan?.vencimento ?? null };
+        });
+      return { data: rows, error: null };
+    };
+    const query: any = {
+      order: () => query,
+      range: async () => run(),
+      then: (resolve: any) => Promise.resolve(run()).then(resolve),
+    };
+    return query;
+  };
+  return { supabase: { from, rpc }, userId };
 }
 
 let db: Db;
@@ -129,6 +156,10 @@ beforeEach(() => {
       { student_id: "s1", inativo_desde: "2026-11-01" },
       { student_id: "s4", inativo_desde: "2026-11-02" },
       { student_id: "s5", inativo_desde: "2026-11-03" },
+    ],
+    plans: [
+      { student_id: "s1", plano: "Mensal", vencimento: "2000-01-01" },
+      { student_id: "s2", plano: "Anual", vencimento: "2999-01-01" },
     ],
   };
 });
@@ -164,6 +195,16 @@ describe("contagem de inativos na lista de alunos", () => {
     expect(b).toMatchObject({ inativos: 1, ativos: 2 });
     expect(a.rows.map((s: any) => s.id)).toEqual(["s1"]);
     expect(b.rows.map((s: any) => s.id)).toEqual(["s2", "s3"]);
+  });
+
+  it("filtra vencimento antes de paginar e mantém o escopo do treinador", async () => {
+    const admin = await list("adm", { page: 1, pageSize: 1, vencimento: "VENCIDO" });
+    expect(admin.total).toBe(1);
+    expect(admin.rows.map((s: any) => s.id)).toEqual(["s1"]);
+    const trainer = await list("t-b", { page: 1, pageSize: 25, vencimento: "VENCIDO" });
+    expect(trainer.total).toBe(0);
+    const semData = await list("t-a", { page: 1, pageSize: 25, vencimento: "SEM_DATA" });
+    expect(semData.rows.map((s: any) => s.id)).toEqual(["s3"]);
   });
 
   it("aluno não consegue abrir a lista", async () => {

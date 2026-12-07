@@ -31,7 +31,7 @@ export const Route = createFileRoute("/_authenticated/app/admin/painel")({
   }),
 });
 
-type FilterKey = "todos" | AlertKey;
+type FilterKey = "todos" | AlertKey | "planos_vencidos";
 
 const FILTROS: { key: FilterKey; label: string }[] = [
   { key: "todos", label: "Todos" },
@@ -40,6 +40,7 @@ const FILTROS: { key: FilterKey; label: string }[] = [
   { key: "feedback_antigo", label: "Feedback antigo" },
   { key: "adesao_queda", label: "Adesão em queda" },
   { key: "plano_a_montar", label: "Plano a montar" },
+  { key: "planos_vencidos", label: "Planos vencidos" },
 ];
 
 function diasAtras(iso: string | null, today: string) {
@@ -85,6 +86,7 @@ function PainelTreinador() {
       checkin: has("checkin_vencido"),
       sumidos: has("sumido"),
       plano: has("plano_a_montar"),
+      vencidos: list.filter((r) => r.vencimento_status === "VENCIDO").length,
     };
   };
 
@@ -113,6 +115,7 @@ function PainelTreinador() {
     return rows.filter((r) => {
       if (q && !`${r.full_name} ${r.email}`.toLowerCase().includes(q)) return false;
       if (filter === "todos") return true;
+      if (filter === "planos_vencidos") return r.vencimento_status === "VENCIDO";
       return r.alerts.some((a) => a.key === filter);
     });
   }, [rows, search, filter]);
@@ -240,11 +243,12 @@ function PainelTreinador() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         <CountCard label="A RESPONDER" value={counts.responder} />
         <CountCard label="CHECK-IN VENCIDO" value={counts.checkin} />
         <CountCard label="SUMIDOS" value={counts.sumidos} />
         <CountCard label="PLANO A MONTAR" value={counts.plano} />
+        <CountCard label="PLANOS VENCIDOS" value={counts.vencidos} />
       </div>
 
 
@@ -307,6 +311,11 @@ function PainelTreinador() {
                   <p className="text-sm font-semibold text-foreground truncate">
                     {r.full_name}
                   </p>
+                  {(r.vencimento_status === "VENCIDO" || r.vencimento_status === "VENCE_EM_BREVE") && (
+                    <p className={`mt-1 text-[10px] tactical-heading ${r.vencimento_status === "VENCIDO" ? "text-destructive" : "text-primary"}`}>
+                      {r.vencimento_status === "VENCIDO" ? "PLANO VENCIDO" : `VENCE EM ${r.dias_para_vencer} DIA${r.dias_para_vencer === 1 ? "" : "S"}`}
+                    </p>
+                  )}
                   {isAdmin && (
                     <p className="text-[11px] text-primary/80 truncate">
                       Treinador: {r.trainer_name ?? "sem treinador"}

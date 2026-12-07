@@ -28,6 +28,7 @@ export type Database = {
           telefone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           anamnese_name?: string | null
           anamnese_path?: string | null
@@ -75,6 +76,7 @@ export type Database = {
           title: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -115,6 +117,7 @@ export type Database = {
           trainer_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           adesao?: string | null
           created_at?: string
@@ -178,6 +181,7 @@ export type Database = {
           updated_at: string
           water_ml: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           daily_score?: number
@@ -213,15 +217,16 @@ export type Database = {
       diet_prescriptions: {
         Row: {
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           observacoes: string | null
           source_name: string | null
           student_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           observacoes?: string | null
           source_name?: string | null
           student_id: string
@@ -229,7 +234,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           observacoes?: string | null
           source_name?: string | null
           student_id?: string
@@ -246,6 +251,7 @@ export type Database = {
           title: string
           youtube_url: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -280,8 +286,9 @@ export type Database = {
           updated_at: string
           week_number: number | null
         }
+        ComputedFields: never
         Insert: {
-          block_key?: string
+          block_key?: never
           block_label?: string | null
           created_at?: string
           entry_date?: string
@@ -296,7 +303,7 @@ export type Database = {
           week_number?: number | null
         }
         Update: {
-          block_key?: string
+          block_key?: never
           block_label?: string | null
           created_at?: string
           entry_date?: string
@@ -321,6 +328,7 @@ export type Database = {
           order_index: number
           rating: number
         }
+        ComputedFields: never
         Insert: {
           daily_log_id: string
           done?: boolean
@@ -360,6 +368,7 @@ export type Database = {
           protein: number | null
           quantity: string | null
         }
+        ComputedFields: never
         Insert: {
           calories?: number | null
           carbs?: number | null
@@ -402,6 +411,7 @@ export type Database = {
           order_index: number
           plan_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           meal_name?: string
@@ -434,6 +444,7 @@ export type Database = {
           type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -461,6 +472,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           general_notes?: string | null
@@ -491,6 +503,112 @@ export type Database = {
           },
         ]
       }
+      plan_import_batches: {
+        Row: {
+          arquivo: string
+          criado_em: string
+          criado_por: string | null
+          id: string
+          totais: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          arquivo: string
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          totais?: NonNullable<Json>
+        }
+        Update: {
+          arquivo?: string
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          totais?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_import_batches_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_import_rows: {
+        Row: {
+          aluno_sugerido_id: string | null
+          batch_id: string
+          chave_nome: string
+          chave_telefone: string | null
+          confianca: string
+          created_at: string
+          data_compra: string | null
+          id: string
+          linha: number
+          motivo: string
+          nome_planilha: string
+          plano: string | null
+          status: string
+          telefone_planilha: string | null
+          updated_at: string
+          vencimento: string
+        }
+        ComputedFields: never
+        Insert: {
+          aluno_sugerido_id?: string | null
+          batch_id: string
+          chave_nome: string
+          chave_telefone?: string | null
+          confianca: string
+          created_at?: string
+          data_compra?: string | null
+          id?: string
+          linha: number
+          motivo: string
+          nome_planilha: string
+          plano?: string | null
+          status?: string
+          telefone_planilha?: string | null
+          updated_at?: string
+          vencimento: string
+        }
+        Update: {
+          aluno_sugerido_id?: string | null
+          batch_id?: string
+          chave_nome?: string
+          chave_telefone?: string | null
+          confianca?: string
+          created_at?: string
+          data_compra?: string | null
+          id?: string
+          linha?: number
+          motivo?: string
+          nome_planilha?: string
+          plano?: string | null
+          status?: string
+          telefone_planilha?: string | null
+          updated_at?: string
+          vencimento?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_import_rows_aluno_sugerido_id_fkey"
+            columns: ["aluno_sugerido_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_import_rows_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "plan_import_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           active: boolean
@@ -509,6 +627,7 @@ export type Database = {
           training_week_idx: number | null
           water_ml_per_kg: number
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           avatar_url?: string | null
@@ -563,6 +682,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           created_at?: string
@@ -591,6 +711,7 @@ export type Database = {
           student_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_by: string
           enabled?: boolean
@@ -626,6 +747,7 @@ export type Database = {
           trainer_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           concluido?: boolean
           created_at?: string
@@ -675,6 +797,7 @@ export type Database = {
           total_completed_days: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           current_streak?: number
           last_completed_date?: string | null
@@ -710,15 +833,16 @@ export type Database = {
       structured_training_plans: {
         Row: {
           created_at: string
-          plan: Json
+          plan: NonNullable<Json>
           source_name: string | null
           start_date: string | null
           student_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          plan?: Json
+          plan?: NonNullable<Json>
           source_name?: string | null
           start_date?: string | null
           student_id: string
@@ -726,7 +850,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          plan?: Json
+          plan?: NonNullable<Json>
           source_name?: string | null
           start_date?: string | null
           student_id?: string
@@ -757,6 +881,7 @@ export type Database = {
           updated_at: string
           whatsapp_grupo_url: string | null
         }
+        ComputedFields: never
         Insert: {
           checkin_dia?: number | null
           created_at?: string
@@ -803,6 +928,7 @@ export type Database = {
           motivo: string | null
           student_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           inativo_desde: string
@@ -846,6 +972,7 @@ export type Database = {
           trainer_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           anexo_url?: string | null
           categoria?: Database["public"]["Enums"]["note_categoria"]
@@ -885,6 +1012,62 @@ export type Database = {
           },
         ]
       }
+      student_plans: {
+        Row: {
+          data_compra: string | null
+          import_row_id: string | null
+          origem: string
+          plano: string | null
+          student_id: string
+          updated_at: string
+          updated_by: string | null
+          vencimento: string
+        }
+        ComputedFields: never
+        Insert: {
+          data_compra?: string | null
+          import_row_id?: string | null
+          origem: string
+          plano?: string | null
+          student_id: string
+          updated_at?: string
+          updated_by?: string | null
+          vencimento: string
+        }
+        Update: {
+          data_compra?: string | null
+          import_row_id?: string | null
+          origem?: string
+          plano?: string | null
+          student_id?: string
+          updated_at?: string
+          updated_by?: string | null
+          vencimento?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_plans_import_row_id_fkey"
+            columns: ["import_row_id"]
+            isOneToOne: false
+            referencedRelation: "plan_import_rows"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_plans_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_plans_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       training_exercises: {
         Row: {
           day_label: string
@@ -899,6 +1082,7 @@ export type Database = {
           rest: string | null
           sets: string | null
         }
+        ComputedFields: never
         Insert: {
           day_label?: string
           exercise_name?: string
@@ -952,6 +1136,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           id?: string
@@ -986,6 +1171,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -1006,6 +1192,7 @@ export type Database = {
           student_id: string
           weight_kg: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           entry_date?: string
@@ -1032,7 +1219,22 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      my_plan: {
+        Row: {
+          plano: string | null
+          vencimento: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          plano?: string | null
+          vencimento?: string | null
+        }
+        Update: {
+          plano?: string | null
+          vencimento?: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       add_registro_water: {
@@ -1040,7 +1242,7 @@ export type Database = {
         Returns: undefined
       }
       get_inactivity_counts: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           inactive_students: number
           total_students: number
@@ -1055,7 +1257,7 @@ export type Database = {
         }[]
       }
       get_latest_note_dates: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           last_date: string
           student_id: string
@@ -1081,6 +1283,14 @@ export type Database = {
           total_participants: number
           trainer_id: string
           trainer_name: string
+        }[]
+      }
+      get_managed_student_plans: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          plano: string
+          student_id: string
+          vencimento: string
         }[]
       }
       get_trainer_leaderboard: {

@@ -24,6 +24,7 @@ import { StructuredTrainingUploader } from "@/components/StructuredTrainingUploa
 import { DietUploader } from "@/components/DietUploader";
 import { GerarPlanoAcao } from "@/components/GerarPlanoAcao";
 import { ManualBordo } from "@/components/ManualBordo";
+import { StudentPlanCard } from "@/components/StudentPlanCard";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,6 +82,8 @@ function AlunoEditor() {
           phone: (data.profile as any)?.phone ?? "",
         }}
       />
+
+      <StudentPlanCard studentId={id} />
 
       <SenhaCard studentId={id} />
 

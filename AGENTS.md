@@ -18,3 +18,4 @@
 - Student route chunks (registro/treino/nutricional) are grouped via client manualChunks in vite.config.ts to cut first-load requests.
 - Student neutral-day RLS: SELECT is unrestricted on own rows (streak reads trainer-marked and old days); only INSERT/UPDATE carry the 7-day and created_by limits.
 - Student inactivity is an internal trainer/admin flag in student_inactivity (row = inactive), never in profiles.active or student_crm, and has no student policy so students cannot detect it; ranking RPCs exclude it via NOT EXISTS.
+- Plan expiration matching and status rules live in client-safe plan-match; admin imports require explicit confirmation, preserve newer dates and use paginated managed-plan reads, while students read only the my_plan view.

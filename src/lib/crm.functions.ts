@@ -12,10 +12,10 @@ import {
   maxIso,
   applyInactivity,
   summarizeInactivity,
-  type PanelRow,
 } from "@/lib/crm-data";
 import { computeAlerts } from "@/lib/crm-alerts";
 import { addDaysIso, todayInBrasilia } from "@/lib/tz";
+import { daysUntilPlanExpiration, planStatus } from "@/lib/plan-match";
 
 export const getTrainerPanel = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -78,7 +78,7 @@ export const getTrainerPanel = createServerFn({ method: "GET" })
       return { rows: [] as ReturnType<typeof applyInactivity>[], today, isAdmin: Boolean(isAdmin), trainers: trainersList };
 
 
-    const [logs, weights, crms, noteDates, streaks, structured, trainingPlans, diets, neutrals, inactivity] =
+    const [logs, weights, crms, noteDates, streaks, structured, trainingPlans, diets, neutrals, inactivity, managedPlans] =
       await Promise.all([
         fetchAll("id", () =>
           supabase
@@ -119,7 +119,9 @@ export const getTrainerPanel = createServerFn({ method: "GET" })
         fetchAll("student_id", () =>
           supabase.from("student_inactivity").select("student_id,inativo_desde,motivo"),
         ),
+        fetchAll("student_id", () => supabase.rpc("get_managed_student_plans")),
       ]);
+    const managedPlanBy = new Map(managedPlans.map((plan: any) => [plan.student_id, plan]));
     const inactBy = new Map((inactivity as any[]).map((i) => [i.student_id as string, i]));
 
     const logsBy = groupBy(logs as any[], (l) => l.student_id);
@@ -146,7 +148,8 @@ export const getTrainerPanel = createServerFn({ method: "GET" })
         since7,
         today,
       );
-      const row: PanelRow = {
+      const managedPlan: any = managedPlanBy.get(s.id);
+      const row = {
         ...buildPanelRow(
           { id: s.id, full_name: s.full_name, email: s.email },
           {
@@ -161,6 +164,10 @@ export const getTrainerPanel = createServerFn({ method: "GET" })
         ),
         trainer_id: (s.trainer_id as string | null) ?? null,
         trainer_name: s.trainer_id ? (trainerNames.get(s.trainer_id) ?? null) : null,
+        plano: managedPlan?.plano ?? null,
+        vencimento: managedPlan?.vencimento ?? null,
+        vencimento_status: planStatus(managedPlan?.vencimento ?? null, today),
+        dias_para_vencer: managedPlan?.vencimento ? daysUntilPlanExpiration(managedPlan.vencimento, today) : null,
       };
       return applyInactivity(row, inactBy.get(s.id) ?? null);
     });

@@ -5,6 +5,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { GenerateInputs } from "@/lib/plano/anthropic";
 import { canEditTrainingWeek, LOGBOOK_CONFLICT, weeklyLogPayload } from "@/lib/training-logbook";
 import { todayInBrasilia } from "@/lib/tz";
+import { fetchAll } from "@/lib/crm-data";
+import { daysUntilPlanExpiration, planStatus } from "@/lib/plan-match";
 
 // ===== Role / profile =====
 
@@ -316,6 +318,7 @@ const listStudentsInput = z.object({
   pageSize: z.number().int().min(1).max(100).default(50),
   trainerId: z.string().uuid().optional(),
   inatividade: z.enum(["todos", "ativos", "inativos"]).default("todos"),
+  vencimento: z.enum(["todos", "VENCIDO", "VENCE_EM_BREVE", "ATIVO", "SEM_DATA"]).default("todos"),
 });
 
 export const listStudents = createServerFn({ method: "POST" })
@@ -323,95 +326,63 @@ export const listStudents = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => listStudentsInput.parse(d))
   .handler(async ({ data, context }) => {
     const { isAdmin } = await assertTrainerOrAdmin(context);
-    const from = (data.page - 1) * data.pageSize;
-    const to = from + data.pageSize - 1;
-
-    // Alunos sem treinador: só o admin que está vendo "todos" precisa excluir a equipe.
     let staffIds: string[] = [];
     if (isAdmin && !data.trainerId) {
-      const { data: staffRoles } = await context.supabase
-        .from("user_roles")
-        .select("user_id")
-        .in("role", ["treinador", "admin"]);
-      staffIds = Array.from(
-        new Set((staffRoles ?? []).map((r: any) => r.user_id)),
+      const staffRoles = await fetchAll("id", () =>
+        context.supabase.from("user_roles").select("user_id").in("role", ["treinador", "admin"]),
       );
+      staffIds = Array.from(new Set(staffRoles.map((r: any) => r.user_id)));
     }
 
-    // Escopo da tela (busca + treinador dono), aplicado a lista e às contagens.
     const applyScope = (q: any) => {
       if (data.search) {
-        // Strip PostgREST filter delimiters to prevent injection into .or()
         const sanitized = data.search.replace(/[,()*.\\"']/g, " ").trim();
-        if (sanitized) {
-          const s = `%${sanitized}%`;
-          q = q.or(`full_name.ilike.${s},email.ilike.${s}`);
-        }
+        if (sanitized) q = q.or(`full_name.ilike.%${sanitized}%,email.ilike.%${sanitized}%`);
       }
-      if (isAdmin && data.trainerId) {
-        q = q.eq("trainer_id", data.trainerId);
-      } else if (!isAdmin) {
-        q = q.eq("trainer_id", context.userId);
-      } else if (staffIds.length) {
-        q = q.not("id", "in", `("${staffIds.join('","')}")`);
-      }
+      if (isAdmin && data.trainerId) q = q.eq("trainer_id", data.trainerId);
+      else if (!isAdmin) q = q.eq("trainer_id", context.userId);
+      else if (staffIds.length) q = q.not("id", "in", `("${staffIds.join('","')}")`);
       return q;
     };
 
-    const inactInner =
-      "student_inactivity!student_inactivity_student_id_fkey!inner(inativo_desde)";
-    const inactLeft =
-      "student_inactivity!student_inactivity_student_id_fkey(inativo_desde)";
-    const headCount = async (q: any) => {
-      const { count, error } = await q;
-      if (error) throw new Error(error.message);
-      return count ?? 0;
-    };
-
-    let q = applyScope(
-      context.supabase
-        .from("profiles")
-        .select(
-          data.inatividade === "inativos"
-            ? `id,full_name,email,phone,active,created_at,trainer_id,${inactInner}`
-            : `id,full_name,email,phone,active,created_at,trainer_id,${inactLeft}`,
-          { count: "exact" },
-        )
-        .order("full_name"),
-    );
-    if (data.inatividade === "ativos") q = q.is("student_inactivity", null);
-    const { data: rows, count, error } = await q.range(from, to);
-    if (error) throw new Error(error.message);
-
-    // Quantidades fixas por aba: inativos e ativos dentro do mesmo escopo.
-    const [inativos, ativos] = await Promise.all([
-      headCount(
-        applyScope(
-          context.supabase
-            .from("profiles")
-            .select(`id,${inactInner}`, { count: "exact", head: true }),
-        ),
+    const [students, inactivity, managedResult] = await Promise.all([
+      fetchAll("id", () =>
+        applyScope(context.supabase.from("profiles").select("id,full_name,email,phone,active,created_at,trainer_id")),
       ),
-      headCount(
-        applyScope(
-          context.supabase
-            .from("profiles")
-            .select(`id,${inactLeft}`, { count: "exact", head: true })
-            .is("student_inactivity", null),
-        ),
-      ),
+      fetchAll("student_id", () => context.supabase.from("student_inactivity").select("student_id,inativo_desde")),
+      fetchAll("student_id", () => context.supabase.rpc("get_managed_student_plans")),
     ]);
 
+
+    const today = todayInBrasilia();
+    const planBy = new Map(managedResult.map((plan: any) => [plan.student_id, plan]));
+    const inactBy = new Map(inactivity.map((row: any) => [row.student_id, row]));
+    const scoped = students.map((student: any) => {
+      const plan = planBy.get(student.id);
+      const inact = inactBy.get(student.id);
+      return {
+        ...student,
+        inativo: Boolean(inact),
+        inativo_desde: inact?.inativo_desde ?? null,
+        plano: plan?.plano ?? null,
+        vencimento: plan?.vencimento ?? null,
+        vencimento_status: planStatus(plan?.vencimento ?? null, today),
+        dias_para_vencer: plan?.vencimento ? daysUntilPlanExpiration(plan.vencimento, today) : null,
+      };
+    }).filter((student: any) => data.vencimento === "todos" || student.vencimento_status === data.vencimento);
+
+    const inativos = scoped.filter((student: any) => student.inativo).length;
+    const ativos = scoped.length - inativos;
+    const filtered = scoped
+      .filter((student: any) =>
+        data.inatividade === "todos" ||
+        (data.inatividade === "inativos" ? student.inativo : !student.inativo),
+      )
+      .sort((a: any, b: any) => String(a.full_name ?? "").localeCompare(String(b.full_name ?? "")));
+    const from = (data.page - 1) * data.pageSize;
     return {
-      rows: ((rows ?? []) as any[]).map(({ student_inactivity, ...r }) => {
-        const inact = Array.isArray(student_inactivity) ? student_inactivity[0] : student_inactivity;
-        return {
-          ...(r as { id: string; full_name: string; email: string; phone: string | null; active: boolean; created_at: string; trainer_id: string | null }),
-          inativo: Boolean(inact),
-          inativo_desde: (inact?.inativo_desde as string | undefined) ?? null,
-        };
-      }),
-      total: count ?? 0,
+      rows: filtered.slice(from, from + data.pageSize),
+      total: filtered.length,
       inativos,
       ativos,
     };
@@ -435,7 +406,6 @@ export const getAdminOverview = createServerFn({ method: "GET" })
           .order("full_name")
       : { data: [] as any[] };
 
-    const { fetchAll } = await import("@/lib/crm-data");
     const staffRoles = await fetchAll("id", () =>
       context.supabase
         .from("user_roles")
@@ -456,15 +426,26 @@ export const getAdminOverview = createServerFn({ method: "GET" })
       return q;
     })).sort((a: any, b: any) => String(a.full_name ?? "").localeCompare(String(b.full_name ?? "")));
 
-    const inactRows = await fetchAll("student_id", () =>
-      context.supabase.from("student_inactivity").select("student_id,inativo_desde,motivo"),
-    );
+    const [inactRows, managedResult] = await Promise.all([
+      fetchAll("student_id", () =>
+        context.supabase.from("student_inactivity").select("student_id,inativo_desde,motivo"),
+      ),
+      fetchAll("student_id", () => context.supabase.rpc("get_managed_student_plans")),
+    ]);
+
+    const today = todayInBrasilia();
+    const planBy = new Map(managedResult.map((plan: any) => [plan.student_id, plan]));
     const inactBy = new Map((inactRows ?? []).map((r: any) => [r.student_id, r]));
     for (const s of students as any[]) {
       const r: any = inactBy.get(s.id);
+      const plan: any = planBy.get(s.id);
       s.inativo = Boolean(r);
       s.inativo_desde = r?.inativo_desde ?? null;
       s.inativo_motivo = r?.motivo ?? null;
+      s.plano = plan?.plano ?? null;
+      s.vencimento = plan?.vencimento ?? null;
+      s.vencimento_status = planStatus(plan?.vencimento ?? null, today);
+      s.dias_para_vencer = plan?.vencimento ? daysUntilPlanExpiration(plan.vencimento, today) : null;
     }
 
     const grouped = (trainers ?? []).map((t: any) => ({

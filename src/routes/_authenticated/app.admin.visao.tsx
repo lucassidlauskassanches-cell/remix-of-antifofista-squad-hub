@@ -22,6 +22,14 @@ export const Route = createFileRoute("/_authenticated/app/admin/visao")({
   ),
 });
 
+function summarizePlans(students: any[]) {
+  return {
+    vencidos: students.filter((student) => student.vencimento_status === "VENCIDO").length,
+    emBreve: students.filter((student) => student.vencimento_status === "VENCE_EM_BREVE").length,
+    semData: students.filter((student) => student.vencimento_status === "SEM_DATA").length,
+  };
+}
+
 function VisaoGeral() {
   const fetchOverview = useServerFn(getAdminOverview);
   const { data, isLoading } = useQuery({
@@ -41,6 +49,8 @@ function VisaoGeral() {
        ...data.unassigned.filter((s: any) => s.inativo).map((s: any) => ({ ...s, trainerName: "Sem treinador" }))]
     : [];
   const countBy = new Map((inact?.byTrainer ?? []).map((c) => [c.trainer_id, c]));
+  const allStudents = data ? [...data.trainers.flatMap((group) => group.students), ...data.unassigned] : [];
+  const planTotals = summarizePlans(allStudents);
 
   return (
     <div className="space-y-5">
@@ -76,6 +86,23 @@ function VisaoGeral() {
         </div>
       )}
 
+      {data && (
+        <div className="grid grid-cols-3 gap-2">
+          <Card className="p-3">
+            <p className="text-[10px] tracking-wider text-muted-foreground">PLANOS VENCIDOS</p>
+            <p className="text-2xl tactical-heading text-destructive">{planTotals.vencidos}</p>
+          </Card>
+          <Card className="p-3">
+            <p className="text-[10px] tracking-wider text-muted-foreground">VENCE EM 7 DIAS</p>
+            <p className="text-2xl tactical-heading text-primary">{planTotals.emBreve}</p>
+          </Card>
+          <Card className="p-3">
+            <p className="text-[10px] tracking-wider text-muted-foreground">SEM DATA</p>
+            <p className="text-2xl tactical-heading text-foreground">{planTotals.semData}</p>
+          </Card>
+        </div>
+      )}
+
       {data && filtro === "inativos" && (
         <Card className="p-4 space-y-2">
           <p className="tactical-heading text-sm text-primary">
@@ -102,6 +129,7 @@ function VisaoGeral() {
 
       {data?.trainers.map(({ trainer, students: allStudents }) => {
         const students = filtro === "inativos" ? allStudents.filter((s: any) => s.inativo) : allStudents;
+        const plans = summarizePlans(allStudents);
         return (
         <Card key={trainer.id} className="p-4 space-y-3">
           <div className="flex items-center gap-2">
@@ -121,6 +149,9 @@ function VisaoGeral() {
               })()}
             </span>
           </div>
+          <p className="text-[11px] text-muted-foreground">
+            Vencidos {plans.vencidos} · Vence em breve {plans.emBreve} · Sem data {plans.semData}
+          </p>
           {students.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               {filtro === "inativos" ? "Nenhum aluno inativo." : "Sem alunos vinculados."}

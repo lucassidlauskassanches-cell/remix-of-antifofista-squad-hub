@@ -129,6 +129,10 @@ export type PanelRow = {
   streak: number;
   proximoCheckin: string | null;
   hasPlan: boolean;
+  plano?: string | null;
+  vencimento?: string | null;
+  vencimento_status?: "VENCIDO" | "VENCE_EM_BREVE" | "ATIVO" | "SEM_DATA";
+  dias_para_vencer?: number | null;
   alerts: StudentAlert[];
   urgencia: number;
 };

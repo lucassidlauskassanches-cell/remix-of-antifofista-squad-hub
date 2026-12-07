@@ -19,6 +19,7 @@ import { Route as AuthenticatedAppAcaoRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedAppGaleriaRouteImport } from './routes/_authenticated/app.galeria'
 import { Route as AuthenticatedAppLogbookRouteImport } from './routes/_authenticated/app.logbook'
 import { Route as AuthenticatedAppNutricionalRouteImport } from './routes/_authenticated/app.nutricional'
+import { Route as AuthenticatedAppPerfilRouteImport } from './routes/_authenticated/app.perfil'
 import { Route as AuthenticatedAppRegistroRouteImport } from './routes/_authenticated/app.registro'
 import { Route as AuthenticatedAppTreinoRouteImport } from './routes/_authenticated/app.treino'
 import { Route as AuthenticatedAppAdminAlunosRouteImport } from './routes/_authenticated/app.admin.alunos'
@@ -36,6 +37,7 @@ import { Route as ApiPublicCronReengagementRouteImport } from './routes/api/publ
 import { Route as ApiPublicCronWaterGapRouteImport } from './routes/api/public/cron/water-gap'
 import { Route as AuthenticatedAppAdminAlunosIndexRouteImport } from './routes/_authenticated/app.admin.alunos.index'
 import { Route as AuthenticatedAppAdminAlunosIdRouteImport } from './routes/_authenticated/app.admin.alunos.$id'
+import { Route as AuthenticatedAppAdminAlunosImportarRouteImport } from './routes/_authenticated/app.admin.alunos.importar'
 import { Route as AuthenticatedAppAdminAlunosNovoRouteImport } from './routes/_authenticated/app.admin.alunos.novo'
 
 const IndexRoute = IndexRouteImport.update({
@@ -88,6 +90,11 @@ const AuthenticatedAppNutricionalRoute =
     path: '/nutricional',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
+const AuthenticatedAppPerfilRoute = AuthenticatedAppPerfilRouteImport.update({
+  id: '/perfil',
+  path: '/perfil',
+  getParentRoute: () => AuthenticatedAppRoute,
+} as any)
 const AuthenticatedAppRegistroRoute =
   AuthenticatedAppRegistroRouteImport.update({
     id: '/registro',
@@ -188,6 +195,12 @@ const AuthenticatedAppAdminAlunosIdRoute =
     path: '/$id',
     getParentRoute: () => AuthenticatedAppAdminAlunosRoute,
   } as any)
+const AuthenticatedAppAdminAlunosImportarRoute =
+  AuthenticatedAppAdminAlunosImportarRouteImport.update({
+    id: '/importar',
+    path: '/importar',
+    getParentRoute: () => AuthenticatedAppAdminAlunosRoute,
+  } as any)
 const AuthenticatedAppAdminAlunosNovoRoute =
   AuthenticatedAppAdminAlunosNovoRouteImport.update({
     id: '/novo',
@@ -204,6 +217,7 @@ export interface FileRoutesByFullPath {
   '/app/galeria': typeof AuthenticatedAppGaleriaRoute
   '/app/logbook': typeof AuthenticatedAppLogbookRoute
   '/app/nutricional': typeof AuthenticatedAppNutricionalRouteWithChildren
+  '/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/app/registro': typeof AuthenticatedAppRegistroRoute
   '/app/treino': typeof AuthenticatedAppTreinoRouteWithChildren
   '/app/': typeof AuthenticatedAppIndexRoute
@@ -221,6 +235,7 @@ export interface FileRoutesByFullPath {
   '/app/nutricional/': typeof AuthenticatedAppNutricionalIndexRoute
   '/app/treino/': typeof AuthenticatedAppTreinoIndexRoute
   '/app/admin/alunos/$id': typeof AuthenticatedAppAdminAlunosIdRoute
+  '/app/admin/alunos/importar': typeof AuthenticatedAppAdminAlunosImportarRoute
   '/app/admin/alunos/novo': typeof AuthenticatedAppAdminAlunosNovoRoute
   '/app/admin/alunos/': typeof AuthenticatedAppAdminAlunosIndexRoute
 }
@@ -231,6 +246,7 @@ export interface FileRoutesByTo {
   '/app/acao': typeof AuthenticatedAppAcaoRoute
   '/app/galeria': typeof AuthenticatedAppGaleriaRoute
   '/app/logbook': typeof AuthenticatedAppLogbookRoute
+  '/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/app/registro': typeof AuthenticatedAppRegistroRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/admin/galeria': typeof AuthenticatedAppAdminGaleriaRoute
@@ -246,6 +262,7 @@ export interface FileRoutesByTo {
   '/app/nutricional': typeof AuthenticatedAppNutricionalIndexRoute
   '/app/treino': typeof AuthenticatedAppTreinoIndexRoute
   '/app/admin/alunos/$id': typeof AuthenticatedAppAdminAlunosIdRoute
+  '/app/admin/alunos/importar': typeof AuthenticatedAppAdminAlunosImportarRoute
   '/app/admin/alunos/novo': typeof AuthenticatedAppAdminAlunosNovoRoute
   '/app/admin/alunos': typeof AuthenticatedAppAdminAlunosIndexRoute
 }
@@ -260,6 +277,7 @@ export interface FileRoutesById {
   '/_authenticated/app/galeria': typeof AuthenticatedAppGaleriaRoute
   '/_authenticated/app/logbook': typeof AuthenticatedAppLogbookRoute
   '/_authenticated/app/nutricional': typeof AuthenticatedAppNutricionalRouteWithChildren
+  '/_authenticated/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/_authenticated/app/registro': typeof AuthenticatedAppRegistroRoute
   '/_authenticated/app/treino': typeof AuthenticatedAppTreinoRouteWithChildren
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
@@ -277,6 +295,7 @@ export interface FileRoutesById {
   '/_authenticated/app/nutricional/': typeof AuthenticatedAppNutricionalIndexRoute
   '/_authenticated/app/treino/': typeof AuthenticatedAppTreinoIndexRoute
   '/_authenticated/app/admin/alunos/$id': typeof AuthenticatedAppAdminAlunosIdRoute
+  '/_authenticated/app/admin/alunos/importar': typeof AuthenticatedAppAdminAlunosImportarRoute
   '/_authenticated/app/admin/alunos/novo': typeof AuthenticatedAppAdminAlunosNovoRoute
   '/_authenticated/app/admin/alunos/': typeof AuthenticatedAppAdminAlunosIndexRoute
 }
@@ -291,6 +310,7 @@ export interface FileRouteTypes {
     | '/app/galeria'
     | '/app/logbook'
     | '/app/nutricional'
+    | '/app/perfil'
     | '/app/registro'
     | '/app/treino'
     | '/app/'
@@ -308,6 +328,7 @@ export interface FileRouteTypes {
     | '/app/nutricional/'
     | '/app/treino/'
     | '/app/admin/alunos/$id'
+    | '/app/admin/alunos/importar'
     | '/app/admin/alunos/novo'
     | '/app/admin/alunos/'
   fileRoutesByTo: FileRoutesByTo
@@ -318,6 +339,7 @@ export interface FileRouteTypes {
     | '/app/acao'
     | '/app/galeria'
     | '/app/logbook'
+    | '/app/perfil'
     | '/app/registro'
     | '/app'
     | '/app/admin/galeria'
@@ -333,6 +355,7 @@ export interface FileRouteTypes {
     | '/app/nutricional'
     | '/app/treino'
     | '/app/admin/alunos/$id'
+    | '/app/admin/alunos/importar'
     | '/app/admin/alunos/novo'
     | '/app/admin/alunos'
   id:
@@ -346,6 +369,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/galeria'
     | '/_authenticated/app/logbook'
     | '/_authenticated/app/nutricional'
+    | '/_authenticated/app/perfil'
     | '/_authenticated/app/registro'
     | '/_authenticated/app/treino'
     | '/_authenticated/app/'
@@ -363,6 +387,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/nutricional/'
     | '/_authenticated/app/treino/'
     | '/_authenticated/app/admin/alunos/$id'
+    | '/_authenticated/app/admin/alunos/importar'
     | '/_authenticated/app/admin/alunos/novo'
     | '/_authenticated/app/admin/alunos/'
   fileRoutesById: FileRoutesById
@@ -447,6 +472,13 @@ declare module '@tanstack/react-router' {
       path: '/nutricional'
       fullPath: '/app/nutricional'
       preLoaderRoute: typeof AuthenticatedAppNutricionalRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
+    '/_authenticated/app/perfil': {
+      id: '/_authenticated/app/perfil'
+      path: '/perfil'
+      fullPath: '/app/perfil'
+      preLoaderRoute: typeof AuthenticatedAppPerfilRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
     '/_authenticated/app/registro': {
@@ -568,6 +600,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppAdminAlunosIdRouteImport
       parentRoute: typeof AuthenticatedAppAdminAlunosRoute
     }
+    '/_authenticated/app/admin/alunos/importar': {
+      id: '/_authenticated/app/admin/alunos/importar'
+      path: '/importar'
+      fullPath: '/app/admin/alunos/importar'
+      preLoaderRoute: typeof AuthenticatedAppAdminAlunosImportarRouteImport
+      parentRoute: typeof AuthenticatedAppAdminAlunosRoute
+    }
     '/_authenticated/app/admin/alunos/novo': {
       id: '/_authenticated/app/admin/alunos/novo'
       path: '/novo'
@@ -615,6 +654,7 @@ const AuthenticatedAppTreinoRouteWithChildren =
 
 interface AuthenticatedAppAdminAlunosRouteChildren {
   AuthenticatedAppAdminAlunosIdRoute: typeof AuthenticatedAppAdminAlunosIdRoute
+  AuthenticatedAppAdminAlunosImportarRoute: typeof AuthenticatedAppAdminAlunosImportarRoute
   AuthenticatedAppAdminAlunosNovoRoute: typeof AuthenticatedAppAdminAlunosNovoRoute
   AuthenticatedAppAdminAlunosIndexRoute: typeof AuthenticatedAppAdminAlunosIndexRoute
 }
@@ -622,6 +662,8 @@ interface AuthenticatedAppAdminAlunosRouteChildren {
 const AuthenticatedAppAdminAlunosRouteChildren: AuthenticatedAppAdminAlunosRouteChildren =
   {
     AuthenticatedAppAdminAlunosIdRoute: AuthenticatedAppAdminAlunosIdRoute,
+    AuthenticatedAppAdminAlunosImportarRoute:
+      AuthenticatedAppAdminAlunosImportarRoute,
     AuthenticatedAppAdminAlunosNovoRoute: AuthenticatedAppAdminAlunosNovoRoute,
     AuthenticatedAppAdminAlunosIndexRoute:
       AuthenticatedAppAdminAlunosIndexRoute,
@@ -637,6 +679,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppGaleriaRoute: typeof AuthenticatedAppGaleriaRoute
   AuthenticatedAppLogbookRoute: typeof AuthenticatedAppLogbookRoute
   AuthenticatedAppNutricionalRoute: typeof AuthenticatedAppNutricionalRouteWithChildren
+  AuthenticatedAppPerfilRoute: typeof AuthenticatedAppPerfilRoute
   AuthenticatedAppRegistroRoute: typeof AuthenticatedAppRegistroRoute
   AuthenticatedAppTreinoRoute: typeof AuthenticatedAppTreinoRouteWithChildren
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
@@ -654,6 +697,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppLogbookRoute: AuthenticatedAppLogbookRoute,
   AuthenticatedAppNutricionalRoute:
     AuthenticatedAppNutricionalRouteWithChildren,
+  AuthenticatedAppPerfilRoute: AuthenticatedAppPerfilRoute,
   AuthenticatedAppRegistroRoute: AuthenticatedAppRegistroRoute,
   AuthenticatedAppTreinoRoute: AuthenticatedAppTreinoRouteWithChildren,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,

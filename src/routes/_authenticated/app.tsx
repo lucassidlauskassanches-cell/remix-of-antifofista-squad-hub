@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import logoAsset from "@/assets/logo-antifofista.png.asset.json";
 import { PromoBannerModal } from "@/components/PromoBannerModal";
+import { StudentPlanNotice } from "@/components/StudentPlanNotice";
 
 function BearIcon({ className }: { className?: string }) {
   return (
@@ -106,9 +107,9 @@ function AppShell() {
               alt="Antifofista Squad"
               className="h-8 w-auto object-contain"
             />
-            <p className="text-sm text-foreground font-medium truncate max-w-[60vw]">
+            <Link to="/app/perfil" className="text-sm text-foreground font-medium truncate max-w-[60vw] hover:text-primary">
               Olá, {ctx.profile?.full_name?.split(" ")[0] || "Soldado"}
-            </p>
+            </Link>
           </div>
           <div className="flex items-center gap-2">
             {ctx.isAdmin && (
@@ -192,6 +193,7 @@ function AppShell() {
       </header>
 
       <main className="relative z-10 flex-1 max-w-3xl mx-auto w-full px-4 py-4">
+        {ctx.isAluno && !ctx.isTreinador && !ctx.isAdmin && <StudentPlanNotice />}
         <Outlet />
         <OfflineNotice />
       </main>
