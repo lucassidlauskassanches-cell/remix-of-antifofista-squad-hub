@@ -169,6 +169,31 @@ export type Database = {
           },
         ]
       }
+      cron_runs: {
+        Row: {
+          detail: Json | null
+          id: number
+          job_name: string
+          ran_at: string
+          status_code: number
+        }
+        ComputedFields: never
+        Insert: {
+          detail?: Json | null
+          id?: number
+          job_name: string
+          ran_at?: string
+          status_code: number
+        }
+        Update: {
+          detail?: Json | null
+          id?: number
+          job_name?: string
+          ran_at?: string
+          status_code?: number
+        }
+        Relationships: []
+      }
       daily_logs: {
         Row: {
           created_at: string

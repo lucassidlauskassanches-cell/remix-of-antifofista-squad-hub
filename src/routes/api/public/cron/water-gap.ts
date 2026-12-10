@@ -11,14 +11,10 @@ export const Route = createFileRoute("/api/public/cron/water-gap")({
   },
 });
 
-function authed(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  const provided =
-    request.headers.get("x-cron-secret") ||
-    request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!secret || provided !== secret) {
-    return new Response("Unauthorized", { status: 401 });
-  }
+async function authed(request: Request) {
+  const { checkCronRequest } = await import("@/lib/cron-request-auth.server");
+  const denied = await checkCronRequest(request);
+  if (denied) return denied;
   return runResponse();
 }
 
