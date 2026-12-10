@@ -6,6 +6,7 @@ import { getInactivityCounts } from "@/lib/crm.functions";
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Users, ShieldCheck } from "lucide-react";
+import { AdminPushStatus } from "@/components/AdminPushStatus";
 
 export const Route = createFileRoute("/_authenticated/app/admin/visao")({
   head: () => ({ meta: [
@@ -68,6 +69,7 @@ function VisaoGeral() {
           </p>
         )}
       </div>
+      <AdminPushStatus />
 
       {isLoading && <p className="text-muted-foreground">Carregando...</p>}
 

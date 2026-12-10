@@ -13,9 +13,8 @@ export const Route = createFileRoute("/api/public/cron/water-gap")({
 
 async function authed(request: Request) {
   const { checkCronRequest } = await import("@/lib/cron-request-auth.server");
-  const denied = await checkCronRequest(request);
-  if (denied) return denied;
-  return runResponse();
+  const { runCronJob } = await import("@/lib/cron-request-auth.server");
+  return runCronJob("water-gap", request, runResponse, checkCronRequest);
 }
 
 async function runResponse() {

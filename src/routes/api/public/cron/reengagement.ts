@@ -14,9 +14,8 @@ export const Route = createFileRoute("/api/public/cron/reengagement")({
 
 async function authed(request: Request) {
   const { checkCronRequest } = await import("@/lib/cron-request-auth.server");
-  const denied = await checkCronRequest(request);
-  if (denied) return denied;
-  return runResponse();
+  const { runCronJob } = await import("@/lib/cron-request-auth.server");
+  return runCronJob("reengagement", request, runResponse, checkCronRequest);
 }
 
 function diffDays(fromISO: string, toISO: string) {

@@ -20,3 +20,4 @@
 - Student inactivity is an internal trainer/admin flag in student_inactivity (row = inactive), never in profiles.active or student_crm, and has no student policy so students cannot detect it; ranking RPCs exclude it via NOT EXISTS.
 - Plan expiration matching and status rules live in client-safe plan-match; admin imports require explicit confirmation, preserve newer dates and use paginated managed-plan reads, while students read only the my_plan view.
 - Bulk expiration corrections match students only by aluno_id plus name check, touch only student_plans vencimento/plano, write row-guarded statements and log before/after in plan_correction_log, so every change is reversible.
+- Push cron jobs are managed HTTP schedules (Lovable scheduler bearer); routes also accept x-cron-secret=CRON_SECRET via runCronJob, which records each call in cron_runs for the admin status card, since agent SQL cannot read cron/net internals.

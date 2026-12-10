@@ -23,6 +23,16 @@ function bufToBase64Url(buf: ArrayBuffer | null): string {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+function subscriptionPayload(sub: PushSubscription) {
+  const json = sub.toJSON();
+  return {
+    endpoint: sub.endpoint,
+    p256dh: json.keys?.p256dh ?? bufToBase64Url(sub.getKey("p256dh")),
+    auth: json.keys?.auth ?? bufToBase64Url(sub.getKey("auth")),
+    user_agent: navigator.userAgent.slice(0, 500),
+  };
+}
+
 type Status = "loading" | "unsupported" | "denied" | "idle" | "subscribed";
 
 export function PushNotificationsCard() {
@@ -48,8 +58,16 @@ export function PushNotificationsCard() {
           return;
         }
         if (existing) {
-          setEndpoint(existing.endpoint);
-          setStatus("subscribed");
+          // Re-save idempotently so the server surely has this device.
+          try {
+            await save({ data: subscriptionPayload(existing) });
+            setEndpoint(existing.endpoint);
+            setStatus("subscribed");
+          } catch (e) {
+            console.error("[push] re-save failed", e);
+            await existing.unsubscribe().catch(() => {});
+            setStatus("idle");
+          }
         } else {
           setStatus("idle");
         }
@@ -76,17 +94,13 @@ export function PushNotificationsCard() {
         userVisibleOnly: true,
         applicationServerKey: key.buffer.slice(key.byteOffset, key.byteOffset + key.byteLength) as ArrayBuffer,
       });
-      const json = sub.toJSON();
-      const p256dh = json.keys?.p256dh ?? bufToBase64Url(sub.getKey("p256dh"));
-      const auth = json.keys?.auth ?? bufToBase64Url(sub.getKey("auth"));
-      await save({
-        data: {
-          endpoint: sub.endpoint,
-          p256dh,
-          auth,
-          user_agent: navigator.userAgent.slice(0, 500),
-        },
-      });
+      try {
+        await save({ data: subscriptionPayload(sub) });
+      } catch (e) {
+        await sub.unsubscribe().catch(() => {});
+        setStatus("idle");
+        throw e;
+      }
       setEndpoint(sub.endpoint);
       setStatus("subscribed");
       toast.success("Notificações ativadas.");

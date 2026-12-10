@@ -31,10 +31,11 @@ export async function sendPushToUser(userId: string, payload: PushPayload) {
     .select("id, endpoint, p256dh, auth")
     .eq("user_id", userId);
   if (error) throw new Error(error.message);
-  if (!subs || subs.length === 0) return { sent: 0, removed: 0 };
+  if (!subs || subs.length === 0) return { sent: 0, removed: 0, failed: 0 };
 
   let sent = 0;
   let removed = 0;
+  let failed = 0;
   const body = JSON.stringify(payload);
   await Promise.all(
     subs.map(async (s) => {
@@ -50,12 +51,13 @@ export async function sendPushToUser(userId: string, payload: PushPayload) {
           await supabaseAdmin.from("push_subscriptions").delete().eq("id", s.id);
           removed++;
         } else {
+          failed++;
           console.error("[push] send failed", { userId, endpoint: s.endpoint, err });
         }
       }
     }),
   );
-  return { sent, removed };
+  return { sent, removed, failed };
 }
 
 /** Skip if already logged today for this (user,type); otherwise send + log. */
